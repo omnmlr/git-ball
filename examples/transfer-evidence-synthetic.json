@@ -1,0 +1,21 @@
+{
+  "synthetic": true,
+  "records": [
+    {
+      "player": "Ife Adeyemi",
+      "from_club": "Savanna FC",
+      "to_club": "Lagoon United",
+      "published": "2025-08-10",
+      "type": "media_report",
+      "url": "https://football-desk.example/story/ife-adeyemi"
+    },
+    {
+      "player": "Ife Adeyemi",
+      "from_club": "Savanna FC",
+      "to_club": "Lagoon United",
+      "published": "2025-08-15",
+      "type": "club_announcement",
+      "url": "https://lagoon.example/announcements/ife-adeyemi"
+    }
+  ]
+}

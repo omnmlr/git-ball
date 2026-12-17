@@ -93,6 +93,7 @@ class PrivateFavorites(unittest.TestCase):
             self.assertEqual(0, db.execute("SELECT COUNT(*) FROM preferences").fetchone()[0])
 
     def test_restore_is_explicit_private_validated_and_never_overwrites(self):
+        self.config.write_text(json.dumps(self.cfg | {"limits": {"user": 24}}))
         self.assertIn("Saved Arsenal", self.invoke("/favorites Arsenal"))
         self.assertIn("Saved Everton", self.invoke("/favorites Everton"))
         raw = self.invoke("/favorites export").strip()

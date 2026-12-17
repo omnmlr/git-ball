@@ -127,6 +127,30 @@ class PreferenceTests(unittest.TestCase):
         with self.assertRaises(OSError):
             PreferenceStore(broad / "records", self.key)
 
+    def test_foreign_private_database_is_not_opened_or_modified(self):
+        foreign = self.directory / "other.sqlite3"
+        foreign.touch(mode=0o600)
+        with sqlite3.connect(foreign) as db:
+            db.execute("PRAGMA journal_mode=WAL")
+            db.execute("CREATE TABLE unrelated(value TEXT)")
+            db.execute("INSERT INTO unrelated VALUES ('keep me')")
+        before = foreign.read_bytes()
+        with self.assertRaisesRegex(PermissionError, "Not a dedicated"):
+            PreferenceStore(foreign, self.key)
+        self.assertEqual(foreign.read_bytes(), before)
+        with sqlite3.connect(foreign) as db:
+            self.assertEqual(db.execute("PRAGMA journal_mode").fetchone()[0], "wal")
+            self.assertEqual(db.execute("SELECT name FROM sqlite_schema WHERE type='table'").fetchall(), [("unrelated",)])
+            self.assertEqual(db.execute("SELECT value FROM unrelated").fetchone()[0], "keep me")
+
+    def test_fresh_creation_after_deletion_requires_new_intent(self):
+        old = self.store.update(self.alice, "user", expected_revision=None, favorite_teams=["Enyimba"])
+        self.store.delete(self.alice, "user", expected_revision=old.revision)
+        with self.assertRaises(PreferenceConflict):
+            self.store.update(self.alice, "user", expected_revision=old.revision, favorite_teams=["Stale write"])
+        fresh = self.store.update(self.alice, "user", expected_revision=None, favorite_teams=["New intent"])
+        self.assertNotEqual(old.revision, fresh.revision)
+
     def test_cli_set_correct_export_and_delete(self):
         path = self.directory / "key"
         path.write_bytes(self.key)

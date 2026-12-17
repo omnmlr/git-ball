@@ -19,6 +19,9 @@ AI_MODES = ("sports-only", "minimal-ai", "full-ai")
 ROLE_NAMES = frozenset(("member", "admin"))
 REVISION = re.compile(r"[0-9a-f]{32}")
 UNSET = object()
+APPLICATION_ID = 0x47425031  # "GBP1", GitBall Preferences v1
+SCHEMA_VERSION = 1
+SQLITE_HEADER = b"SQLite format 3\0"
 
 
 class PreferenceConflict(RuntimeError):
@@ -118,38 +121,54 @@ class PreferenceStore:
         self._key = _key(pseudonym_key)
         path = Path(database)
         self._database = path.parent.resolve() / path.name
-        os.close(_open_private(self._database, os.O_RDWR | os.O_CREAT))
-        with self._connect() as db:
-            if db.execute("PRAGMA journal_mode=DELETE").fetchone()[0] != "delete":
-                raise OSError("Could not enforce the local rollback journal mode.")
-            db.execute("BEGIN IMMEDIATE")
+        fd = _open_private(self._database, os.O_RDWR | os.O_CREAT)
+        try:
+            # Refuse a foreign nonempty file before SQLite can even open its
+            # journal or change a schema. SQLite stores application_id at 68.
+            header = os.read(fd, 100)
+            if header and (len(header) != 100 or not header.startswith(SQLITE_HEADER)
+                           or int.from_bytes(header[68:72], "big") != APPLICATION_ID):
+                raise PermissionError("Not a dedicated GitBall preference database.")
+        finally:
+            os.close(fd)
+        # Only read journal mode. Never switch WAL or rewrite another format.
+        # Recheck identity under a write lock to cover a first-start race.
+        with self._connect(write=True) as db:
+            if db.execute("PRAGMA journal_mode").fetchone()[0] != "delete":
+                raise OSError("A GitBall preference store requires the local rollback journal.")
+            app_id = db.execute("PRAGMA application_id").fetchone()[0]
+            version = db.execute("PRAGMA user_version").fetchone()[0]
+            if app_id == APPLICATION_ID and version == SCHEMA_VERSION:
+                stored = db.execute(
+                    "SELECT salt, key_check FROM preference_store_identity WHERE singleton=1"
+                ).fetchone()
+                if stored is None or not hmac.compare_digest(stored[1], self._key_check(stored[0])):
+                    raise PermissionError("The pseudonym key does not match this preference store.")
+                return
+            if header or app_id or version or self._database.stat().st_size != 0:
+                raise PermissionError("Not a dedicated GitBall preference database.")
             db.execute(
-                """CREATE TABLE IF NOT EXISTS preference_store_identity (
+                """CREATE TABLE preference_store_identity (
                     singleton INTEGER PRIMARY KEY CHECK(singleton = 1),
                     salt BLOB NOT NULL,
                     key_check BLOB NOT NULL
                 )"""
             )
-            stored = db.execute(
-                "SELECT salt, key_check FROM preference_store_identity WHERE singleton=1"
-            ).fetchone()
-            if stored is None:
-                salt = secrets.token_bytes(32)
-                db.execute(
-                    "INSERT INTO preference_store_identity VALUES (1, ?, ?)",
-                    (salt, self._key_check(salt)),
-                )
-            elif not hmac.compare_digest(stored[1], self._key_check(stored[0])):
-                raise PermissionError("The pseudonym key does not match this preference store.")
+            salt = secrets.token_bytes(32)
             db.execute(
-                """CREATE TABLE IF NOT EXISTS preferences (
+                "INSERT INTO preference_store_identity VALUES (1, ?, ?)",
+                (salt, self._key_check(salt)),
+            )
+            db.execute(
+                """CREATE TABLE preferences (
                     scoped_key TEXT PRIMARY KEY,
                     favorite_teams TEXT NOT NULL,
                     ai_mode TEXT NOT NULL CHECK(ai_mode IN ('sports-only','minimal-ai','full-ai')),
                     revision TEXT NOT NULL
                 )"""
             )
-            db.commit()
+            db.execute(f"PRAGMA application_id={APPLICATION_ID}")
+            db.execute(f"PRAGMA user_version={SCHEMA_VERSION}")
 
     def _key_check(self, salt):
         return hmac.digest(self._key, b"gitball-preference-store:v1\0" + salt, "sha256")

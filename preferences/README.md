@@ -28,7 +28,12 @@ Use `export` to retrieve that local record. To correct it, use `set` with the
 returned revision and the modified field(s); `--clear-favorites` clears the team
 list. Use `delete --revision CURRENT_REVISION` to remove the selected record.
 Commands require the latest revision so two writes based on the same earlier
-record don't silently overwrite one another. Use `new` only when no record exists.
+record don't silently overwrite one another. Use `new` only for an intent
+confirmed while the record is absent, never as an automatic retry of a failed
+edit or delivery. Absence is not a retained revision or tombstone: after a
+deletion, a delayed request with `new` could create a profile again. Do not
+queue or replay stale preference writes; clear any outstanding write intents
+on deletion and obtain fresh user intent before creating another profile.
 The demo can create a separate group preference by adding global flags
 `--group demo-group --group-admin` before the command. These flags simulate
 operator-supplied authority and must not be exposed to public callers.
@@ -57,8 +62,10 @@ updated = store.update(actor, "user", expected_revision=current.revision,
   the preference values themselves are **not encrypted**. Use a private
   POSIX directory and files inaccessible to other users, and an encrypted
   volume or backup if warranted. A fingerprint integrity check rejects an
-  incorrect key. An incompatible key change is not identity migration; do not
-  reuse the key across deployments or check it into Git.
+  incorrect key. Use a new or marked GitBall preferences database; a different
+  SQLite database is refused before its journal or schema can be modified.
+  An incompatible key change is not identity migration; do not reuse the key
+  across deployments or check it into Git.
 - Favorite teams are an ordered list of up to 10 display names; this layer
   does not resolve provider IDs or aliases. AI mode defaults to
   `sports-only`. `minimal-ai` and `full-ai` are preference values only.

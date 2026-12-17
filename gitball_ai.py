@@ -1,4 +1,5 @@
 """Optional ranking of evidence-backed answers; AI cannot write sports facts."""
+from contextlib import closing
 from dataclasses import dataclass
 from datetime import date, timezone, datetime
 from http.client import HTTPException
@@ -9,6 +10,9 @@ import re
 import sqlite3
 from urllib.error import URLError
 from urllib.request import Request, build_opener, HTTPRedirectHandler, ProxyHandler
+
+
+SQLITE_BUSY_TIMEOUT = 2.0
 
 
 @dataclass(frozen=True)
@@ -92,29 +96,41 @@ class DailyQuota:
 
     def _take(self, today, *, bucket=None, maximum=None):
         day = today.isoformat()
-        with sqlite3.connect(self.path, timeout=0.5) as db:
-            db.execute("BEGIN IMMEDIATE")
-            db.execute("CREATE TABLE IF NOT EXISTS gitball_ai_day(day TEXT PRIMARY KEY, calls INTEGER NOT NULL)")
-            result = db.execute(
-                "INSERT INTO gitball_ai_day VALUES(?, 1) "
-                "ON CONFLICT(day) DO UPDATE SET calls=calls+1 WHERE calls < ?",
-                (day, self.maximum),
-            )
-            if result.rowcount != 1:
-                return False
-            if bucket is not None:
-                db.execute("CREATE TABLE IF NOT EXISTS gitball_ai_actor_day("
-                           "day TEXT NOT NULL, bucket TEXT NOT NULL, calls INTEGER NOT NULL, "
-                           "PRIMARY KEY(day, bucket))")
-                actor = db.execute(
-                    "INSERT INTO gitball_ai_actor_day VALUES(?, ?, 1) "
-                    "ON CONFLICT(day, bucket) DO UPDATE SET calls=calls+1 WHERE calls < ?",
-                    (day, bucket, maximum),
+        try:
+            with closing(sqlite3.connect(self.path, timeout=SQLITE_BUSY_TIMEOUT)) as db, db:
+                db.execute("BEGIN IMMEDIATE")
+                db.execute("CREATE TABLE IF NOT EXISTS gitball_ai_day(day TEXT PRIMARY KEY, calls INTEGER NOT NULL)")
+                result = db.execute(
+                    "INSERT INTO gitball_ai_day VALUES(?, 1) "
+                    "ON CONFLICT(day) DO UPDATE SET calls=calls+1 WHERE calls < ?",
+                    (day, self.maximum),
                 )
-                if actor.rowcount != 1:
-                    db.rollback()
+                if result.rowcount != 1:
                     return False
-            return True
+                if bucket is not None:
+                    db.execute("CREATE TABLE IF NOT EXISTS gitball_ai_actor_day("
+                               "day TEXT NOT NULL, bucket TEXT NOT NULL, calls INTEGER NOT NULL, "
+                               "PRIMARY KEY(day, bucket))")
+                    actor = db.execute(
+                        "INSERT INTO gitball_ai_actor_day VALUES(?, ?, 1) "
+                        "ON CONFLICT(day, bucket) DO UPDATE SET calls=calls+1 WHERE calls < ?",
+                        (day, bucket, maximum),
+                    )
+                    if actor.rowcount != 1:
+                        db.rollback()
+                        return False
+                return True
+        except sqlite3.OperationalError as error:
+            # Timeout exhaustion is an admission denial, not an admitted
+            # attempt. The transaction has already rolled back and closed.
+            # Python 3.10 may not attach SQLite's extended error code.
+            code = getattr(error, "sqlite_errorcode", None)
+            busy = (code & 0xff) in (5, 6) if code is not None else str(error) in {
+                "database is locked", "database table is locked", "database schema is locked",
+            }
+            if busy:
+                return False
+            raise
 
 
 @dataclass(frozen=True)

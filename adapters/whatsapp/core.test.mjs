@@ -1,7 +1,12 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
-import {route,reconnectable,runGateway,remember} from './core.mjs';
+import {route,reconnectable,runGateway,remember,boundedPilotSend,PilotSendDeadline,confirmedPilotClose} from './core.mjs';
 
+import {execFileSync} from 'node:child_process';
+import {existsSync, mkdtempSync, mkdirSync, realpathSync, rmSync, symlinkSync, writeFileSync} from 'node:fs';
+import {join} from 'node:path';
+import {tmpdir} from 'node:os';
+import {fileURLToPath} from 'node:url';
 const direct='44@s.whatsapp.net', group='44-55@g.us', bot='10@lid';
 const options={allow:new Set([direct, group]), you:new Set([bot]), normalize:x=>x, sent:new Map(), now:1000};
 const dm={key:{remoteJid:direct,fromMe:false,id:'1'},messageTimestamp:995,message:{conversation:'Who dey play?'}};
@@ -46,4 +51,98 @@ test('explicitly addressed fact check passes only the selected bounded quote',()
   const event = route(message,options);
   assert.equal(event?.payload.quoted,'2025-08-16 Aston Villa 0–0 Newcastle United');
   assert.equal(event?.payload.platform,'whatsapp');
+});
+
+test('pending provider send stops at a deadline without a second dispatch', async () => {
+  let sends=0, rejectLate;
+  await assert.rejects(boundedPilotSend(() => {
+    sends++;
+    return new Promise((resolve,reject) => { rejectLate=reject; });
+  }, {timeout:10}), PilotSendDeadline);
+  rejectLate(new Error('simulated late provider rejection'));
+  await new Promise(resolve => setImmediate(resolve));
+  assert.equal(sends,1);
+});
+
+test('disconnect ends the local wait and prevents already-aborted sends', async () => {
+  const controller=new AbortController();
+  let sends=0;
+  const inFlight=boundedPilotSend(() => {
+    sends++;
+    return new Promise(() => {});
+  },{signal:controller.signal, timeout:1000});
+  await Promise.resolve();
+  controller.abort();
+  await assert.rejects(inFlight,{name:'AbortError'});
+  await assert.rejects(boundedPilotSend(() => sends++,{signal:controller.signal}),{name:'AbortError'});
+  assert.equal(sends,1);
+});
+
+test('a stopped connection aborts its Python gateway call', async () => {
+  const controller=new AbortController();
+  const child=runGateway({python:process.execPath, script:'--version',config:'.',
+    cwd:'.', payload:{},signal:controller.signal, timeout:3000});
+  controller.abort();
+  await assert.rejects(child,{name:'AbortError'});
+});
+
+test('operator CLI checks a preflight without creating a session or loading Baileys', {
+  skip:process.platform === 'win32',
+}, () => {
+  const state=mkdtempSync(join(realpathSync(tmpdir()),'gitball-wa-fixture-'));
+  const session=join(state,'session'), config=join(state,'config.json');
+  const cfg={data:fileURLToPath(new URL('../../examples/synthetic.json', import.meta.url)),
+    repo_url:'https://github.com/omnmlr/git-ball', quota_db:join(state,'quota.sqlite3')};
+  const run=fileURLToPath(new URL('./run.mjs',import.meta.url)), args=[
+    run,'--preflight','--config',config,'--session',session,'--allow-chat',group,
+  ];
+  // Synthetic placeholder, never an operator secret.
+  const env={...process.env,GITBALL_QUOTA_KEY:'offline-test-placeholder-quota-key-only'};
+  const invoke=(command=args,options=env)=>execFileSync(process.execPath,command,
+    {env:options,encoding:'utf8',timeout:3000,stdio:['ignore','pipe','pipe']});
+  const save=(value)=>writeFileSync(config,JSON.stringify(value),{mode:0o600});
+  try {
+    save(cfg);
+    assert.match(invoke(),/preflight passed \(offline\)/);
+    assert.equal(existsSync(session),false);
+    assert.equal(existsSync(cfg.quota_db),false);
+    assert.throws(()=>invoke([...args,'--live']),{status:1});
+    assert.throws(()=>invoke([...args,'--pair']),{status:1});
+    assert.throws(()=>invoke(args,{...env,GITBALL_QUOTA_KEY:''}),{status:1});
+    save({...cfg,synthetic_demo:true});
+    assert.throws(()=>invoke(),{status:1});
+    assert.throws(()=>invoke(args.map(x=>x==='--preflight'?'--live':x)),{status:1});
+    assert.equal(existsSync(session),false);
+    save(cfg);
+    mkdirSync(session,{mode:0o700});
+    symlinkSync(config,join(session,'creds.json'));
+    assert.throws(()=>invoke(),{status:1});
+  } finally {
+    rmSync(state,{recursive:true,force:true});
+  }
+});
+
+test('an early duplicate end promise cannot confirm shutdown before both socket states', async () => {
+  let status='closing', attempts=0, settled=false;
+  const ws={isClosed:false};
+  const sock={
+    ws, getStatus:()=>status,
+    end:async()=> { attempts++; }, // already in upstream asynchronous destruction
+  };
+  const closing=confirmedPilotClose(sock,{timeout:400,poll:5}).then(ok=>{ settled=true; return ok; });
+  await new Promise(resolve => setTimeout(resolve,20));
+  assert.equal(attempts,1);
+  assert.equal(settled,false);
+  status='destroyed';
+  await new Promise(resolve => setTimeout(resolve,20));
+  assert.equal(settled,false);
+  ws.isClosed=true;
+  assert.equal(await closing,true);
+});
+
+test('unknown socket shutdown waits are bounded and never reported as confirmed', async () => {
+  const stuck={end:async()=>{},getStatus:()=> 'closing',ws:{isClosed:true}};
+  assert.equal(await confirmedPilotClose(stuck,{timeout:20,poll:5}),false);
+  const rejected={end:async()=>{throw Error('close rejected');},getStatus:()=> 'destroyed',ws:{isClosed:true}};
+  assert.equal(await confirmedPilotClose(rejected,{timeout:20,poll:5}),false);
 });

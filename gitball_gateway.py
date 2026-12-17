@@ -8,11 +8,13 @@ import re
 import sqlite3
 import sys
 import time
-from datetime import datetime, timezone
+import unicodedata
+from datetime import date, datetime, timezone
 from pathlib import Path
 from zoneinfo import ZoneInfo
 
-from gitball import load_matches, reply
+from football_analytics import season_table, team_report
+from gitball import ALIASES, load_matches, reply
 
 
 def bounded_json(stream, cap):
@@ -81,6 +83,98 @@ def bundesliga(cfg, now):
         return "The Bundesliga feed is unavailable right now."
 
 
+TABLE_REQUEST = re.compile(
+    r"(?:/table|(?:show(?: me)?|abeg,? show) (?:the )?(?:league )?table)"
+    r"(?: (\d{4}-\d{2}-\d{2}))?[?!.]?", re.I,
+)
+FORM_REQUEST = re.compile(r"(?:/form|(?:show(?: me)? )?form for) +(.+?)", re.I)
+# Preserve complete source labels, dates and scores; never cut a row mid-score.
+ANALYTICS_RESPONSE_LIMIT = 1800
+
+
+def _team_name(request, matches):
+    def key(value):
+        return " ".join(re.findall(r"[^\W_]+", unicodedata.normalize("NFC", value.casefold())))
+
+    def short(value):
+        words = value.split()
+        if len(words) > 1 and words[-1] in ("fc", "afc"):
+            return " ".join(words[:-1])
+        return value
+
+    token = key(request)
+    token = ALIASES.get(token, token)
+    clubs = {club for _, _, home, away, _ in matches for club in (home, away)}
+    exact = [name for name in clubs if key(name) == token]
+    if len(exact) == 1:
+        return exact[0]
+    if not exact:
+        candidates = [name for name in clubs if short(key(name)) == short(token)]
+        if len(candidates) == 1:
+            return candidates[0]
+    return None
+
+
+def _chat_analytics(table_request, form_request, cfg, snapshot, matches, now, source_zone):
+    source = cfg.get("source") or "local fixture file"
+    competition = cfg.get("competition") or snapshot.get("name") or "Configured football snapshot"
+    current_day = now.astimezone(source_zone).date()
+    through = current_day
+    if table_request and table_request[1]:
+        try:
+            through = date.fromisoformat(table_request[1])
+        except ValueError:
+            return "Use a valid table cutoff date (YYYY-MM-DD)."
+        if through > current_day:
+            return "A snapshot table can’t include future dates."
+    # No row before its known kickoff can count as a result, even if it
+    # appears with a score in a downloaded snapshot for a replay.
+    eligible = (row if row[1] is None or row[1] <= now else (*row[:4], None) for row in matches)
+    metadata = {"competition": competition, "source": source}
+    if table_request:
+        report = season_table(eligible, through, **metadata)
+        title = f"⚽ Table · {competition}"
+        items = report["table"] if report["counted_results"] else []
+        rows = [f'{row["snapshot_rank"]}. {row["team"]} · {row["points"]} pts · '
+                f'GD {row["gd"]:+d} · P{row["played"]}' for row in items[:8]]
+        omitted = len(items) - len(rows)
+        if not rows:
+            rows = ["No recorded results through that date."]
+        context = "Computed from the snapshot. Not official or live."
+    else:
+        team = _team_name(form_request[1].rstrip("?!").strip(), (row for row in matches if row[0] <= through))
+        if team is None:
+            return "I can’t identify one club in this snapshot. Try /form with its full name."
+        report = team_report(eligible, through, team=team, **metadata)
+        title = f'⚽ {report["team"]} form · {competition}'
+        rows = [f'{row["date"]} · {row["home"]} {row["score"][0]}–{row["score"][1]} {row["away"]}'
+                for row in report["matches"]]
+        sample = report["sample_totals"]
+        omitted = 0
+        context = (f'Last {sample["played"]} recorded · {sample["won"]}W {sample["drawn"]}D '
+                   f'{sample["lost"]}L. Not live.')
+        if not rows:
+            rows = ["No recorded results for this club through that date."]
+    details = [
+        f'Excluded {report["unscored_fixtures_excluded"]} unscored, '
+        f'{report["conflicting_fixtures_excluded"]} conflicting fixtures in scope.'
+    ] if report["unscored_fixtures_excluded"] or report["conflicting_fixtures_excluded"] else []
+    footer = [*details, f"Source: {source}"]
+    header = [title, context, f"Source-date cutoff: {through.isoformat()} (not a refresh time)."]
+    # Reserve capacity for a notice before choosing sections.
+    reserved = len("\n".join(header + footer)) + 70
+    chosen = []
+    for row in rows:
+        if reserved + len(row) + 1 <= ANALYTICS_RESPONSE_LIMIT:
+            chosen.append(row)
+            reserved += len(row) + 1
+        else:
+            omitted += 1
+    if omitted:
+        chosen.append(f"{omitted} more rows not shown.")
+    return "\n".join(header + chosen + footer)
+
+
 def response(event, cfg, now=None):
     now = now or datetime.now(timezone.utc)
     if not isinstance(event, dict):
@@ -112,6 +206,7 @@ def response(event, cfg, now=None):
     if re.fullmatch(r"/?(?:help|start|hi|hello|hey|how far|wetin you fit do)[?!]?", raw, re.I):
         return ("⚽ *GitBall* · Sports, for everyone.\n"
                 "Try “Who dey play today?” or “Show results on 2025-08-16.”\n"
+                "Try /table for a snapshot table or /form Arsenal for recent results.\n"
                 "Reply to a dated score with /factcheck to check it against the source.\n"
                 "Coverage depends on the configured football feed.")
     if re.fullmatch(r"/?bundesliga(?: fixtures| scores)?", raw, re.I):
@@ -141,7 +236,12 @@ def response(event, cfg, now=None):
         return "No verified viewing link for that match in your region."
     with Path(cfg["data"]).open("rb") as src:
         payload = bounded_json(src, 10_000_000)
-    matches = tuple(load_matches(payload, ZoneInfo(cfg.get("source_zone", "Europe/London"))))
+    source_zone = ZoneInfo(cfg.get("source_zone", "Europe/London"))
+    matches = tuple(load_matches(payload, source_zone))
+    table_request = TABLE_REQUEST.fullmatch(raw)
+    form_request = FORM_REQUEST.fullmatch(raw)
+    if table_request or form_request:
+        return _chat_analytics(table_request, form_request, cfg, payload, matches, now, source_zone)
     if re.fullmatch(r"/?fact[ -]?check", raw, re.I):
         quoted = event.get("quoted")
         claim = re.fullmatch(r"(\d{4}-\d{2}-\d{2}) +([^\d\n]{1,120}) +(\d{1,2})[-–](\d{1,2}) +([^\d\n]{1,120})",

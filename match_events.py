@@ -108,8 +108,12 @@ class EventLedger:
                 phase = _phase_and_score(db, key, e, prior, previous[2] if previous else None)
                 db.execute("INSERT INTO match_event VALUES(?,?,?,?,?,?)",
                            (*key, seq, evidence, phase, e.get("corrects_sequence")))
+                self._after_insert(db, e)
                 accepted.append({**e, "phase": phase})
         return {"accepted": accepted, "duplicates": duplicates}
+
+    def _after_insert(self, db, evidence):
+        """Optional projection owned by the caller; it shares this transaction."""
 
 
 def _phase_and_score(db, key, e, prior, phase):
@@ -157,6 +161,14 @@ def _unique_object(pairs):
     return out
 
 
+def read_batch(path):
+    with path.open("rb") as source:
+        raw = source.read(MAX_INPUT + 1)
+    if len(raw) > MAX_INPUT:
+        raise ReplayError("Replay input exceeds the size limit.")
+    return json.loads(raw.decode("utf-8"), object_pairs_hook=_unique_object)
+
+
 def main():
     os.umask(0o077)
     parser = argparse.ArgumentParser(description=__doc__)
@@ -164,12 +176,7 @@ def main():
     parser.add_argument("--replay", required=True, type=Path)
     args = parser.parse_args()
     try:
-        with args.replay.open("rb") as source:
-            raw = source.read(MAX_INPUT + 1)
-        if len(raw) > MAX_INPUT:
-            raise ReplayError("Replay input exceeds the size limit.")
-        values = json.loads(raw.decode("utf-8"), object_pairs_hook=_unique_object)
-        receipt = EventLedger(args.db).apply(values)
+        receipt = EventLedger(args.db).apply(read_batch(args.replay))
     except (OSError, sqlite3.Error) as exc:
         parser.exit(2, f"Match-event replay could not read or write its local files ({type(exc).__name__}).\n")
     except (UnicodeError, RecursionError, ValueError) as exc:

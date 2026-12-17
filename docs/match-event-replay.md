@@ -46,3 +46,31 @@ network endpoint. Integrating the event ledger with alert delivery needs an
 atomic outbox bridge or an explicitly idempotent projection and crash tests.
 Do not run a second independent database write and call that end-to-end
 exact-once delivery.
+
+## Durable offline alert rehearsal
+
+The separate fixture runner projects the explicit goal, linked overturn, and
+fulltime event into the **existing** Alerts queue. It shares the event
+transaction, then uses the existing ordered claim/expiry/acknowledgment
+operations. No network client is loaded. It requires explicit consent for one
+*synthetic* group and refuses any pre-existing, non-fixture database.
+
+```sh
+d=$(mktemp -d)
+python3 match_event_fixture_delivery.py --db "$d/demo.sqlite3" \
+  --consent-demo-group --at 2026-01-08T20:54:00Z \
+  --replay examples/match-events-demo.json --limit 1
+python3 match_event_fixture_delivery.py --db "$d/demo.sqlite3" \
+  --consent-demo-group --at 2026-01-08T20:54:12Z \
+  --replay examples/match-events-demo.json
+```
+
+The first invocation records the goal (1–0). The second reports six replay
+duplicates, then records the linked overturn (0–0) followed by fulltime.
+A repeat emits nothing. A local receipt is written once under the notice ID;
+if a process stops after receipt commit but before queue ack, the restarted
+worker reclaims after the lease, recognizes the same receipt and acknowledges
+without inserting or emitting it twice. The ledger and queue also roll back
+together on invalid evidence. These are only local synthetic guarantees: an
+external transport without durable idempotency still has ambiguity between
+provider send and acknowledgment. The production Alerts API is unchanged.

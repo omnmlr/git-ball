@@ -42,3 +42,44 @@ for recognized commands. Retry and deduplication belong to the live transport,
 not the synthetic fixture. Do not log raw requests or response tokens, and
 don't enable ambient message intents. No live account, transport, or Discord
 permission has been provisioned or tested.
+
+## Signed interaction rehearsal
+
+Node.js 22.16+ and Python 3.10+ can run the local signed-interaction
+harness (Node's built-in SQLite may display an experimental notice):
+
+```sh
+node adapters/discord/signed-fixture.mjs
+node --test adapters/discord/signed-interaction.test.mjs
+```
+
+The harness generates a throwaway Ed25519 keypair and invokes a request
+handler **without any network listener or Discord connection**. It verifies
+the signature over the unmodified timestamp followed by raw request bytes,
+then checks the application ID, supported version, and exact guild/channel
+consent. A synthetic PING yields a PONG; an authorized guild command invokes
+the same local Python snapshot gateway and returns a private,
+mention-suppressed response. No real Discord tokens or keys are needed or
+printed. The handler exposes response status and body for an eventual
+transport to serialize; it never posts anything.
+
+A bounded SQLite replay journal keeps signed interaction IDs until their
+acceptance window expires, across restarts. It rejects duplicates, excess
+state, unavailable stores and a backwards clock without invoking the
+gateway. The journal holds identifiers and expiration times only; use a
+dedicated protected local file. There is no claim of exactly-once network
+delivery. The signature window is intentionally conservative for this preview.
+The signed command accepts only explicitly opted-in guild/channel pairs;
+signed DMs are not wired in this rehearsal.
+
+Before enabling a live HTTPS endpoint, connect this layer to an ingress that
+captures the original bounded bytes, rejects duplicated signature headers
+and passes the raw `X-Signature-Timestamp` and `X-Signature-Ed25519` values
+without rewriting them. Use the real application's authorized public key and
+identity. Never expose this rehearsal or trust fixture-generated keys in a
+live process. In a consenting test guild, verify published Discord payload
+and validation-PING shapes, admission control, acknowledgement within
+Discord's three-second deadline, explicit failure responses, and a real
+command. For potentially slow work a real transport must defer within the
+deadline and complete through the authorized interaction response path.
+No transport deadline itself has been qualified here.

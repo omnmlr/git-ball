@@ -1,0 +1,32 @@
+[Unit]
+Description=GitBall bounded Bundesliga snapshot (one due request)
+Wants=network-online.target
+After=network-online.target
+ConditionPathExists=/etc/gitball/openligadb.env
+
+[Service]
+Type=oneshot
+DynamicUser=yes
+StateDirectory=gitball-openligadb
+StateDirectoryMode=0700
+EnvironmentFile=/etc/gitball/openligadb.env
+WorkingDirectory=/opt/gitball/current
+Environment=PYTHONDONTWRITEBYTECODE=1
+ExecStart=/usr/bin/python3 -E -s /opt/gitball/current/sports_poll.py --cache ${STATE_DIRECTORY}/snapshot.json --state ${STATE_DIRECTORY}/poll.sqlite3 --season ${GITBALL_SEASON} --matchday ${GITBALL_MATCHDAY} --contact ${GITBALL_OPERATOR_EMAIL}
+TimeoutStartSec=25s
+UMask=0077
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+PrivateDevices=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectControlGroups=yes
+RestrictSUIDSGID=yes
+RestrictRealtime=yes
+RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6
+CapabilityBoundingSet=
+TasksMax=12
+MemoryMax=128M
+CPUQuota=40%

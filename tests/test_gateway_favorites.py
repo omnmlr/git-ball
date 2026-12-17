@@ -5,13 +5,14 @@ import sqlite3
 import subprocess
 import sys
 import tempfile
+import time
 import unittest
 from datetime import datetime, timezone
 from pathlib import Path
 from unittest.mock import patch
 
 from gitball_gateway import response
-from gitball_preferences import Actor, PreferenceConflict, PreferenceStore, read_key_file
+from gitball_preferences import Actor, PreferenceConflict, PreferenceReplay, PreferenceStore, read_key_file
 
 ROOT = Path(__file__).resolve().parents[1]
 OWNER = "wa:900010@lid"
@@ -40,10 +41,15 @@ class PrivateFavorites(unittest.TestCase):
         self.config.write_text(json.dumps(self.cfg))
         self.config.chmod(0o600)
         self.env = dict(os.environ, GITBALL_QUOTA_KEY=OPERATOR_KEY)
+        self.event_at = int(time.time()) - 30
+        self.next_event = 0
 
     def invoke(self, text, actor=OWNER, **changes):
+        self.next_event += 1
         event = dict(platform="whatsapp", scope="direct", addressed=True,
-                     actor_id=actor, conversation_id=actor, text=text) | changes
+                     actor_id=actor, conversation_id=actor, text=text,
+                     whatsapp_event_id=f"raw-test-message-{self.next_event}",
+                     whatsapp_event_at=self.event_at + self.next_event) | changes
         result = subprocess.run([sys.executable, str(ROOT / "gitball_gateway.py"), "--config", str(self.config)],
                                 cwd=ROOT, input=json.dumps(event), capture_output=True, text=True,
                                 timeout=8, env=self.env)
@@ -60,6 +66,7 @@ class PrivateFavorites(unittest.TestCase):
                       {"actor_id": OTHER}, {"conversation_id": "wa:1-2@g.us"}):
             # actor_id in changes is intentionally different from conversation_id.
             self.assertIn("verified private", self.invoke("/favorites delete", **extra))
+        self.assertIn("Send a new", self.invoke("/favorites Arsenal", whatsapp_event_id=None))
         self.config.write_text(json.dumps(self.cfg | {"favorites_config": None}))
         self.assertIn("not enabled", self.invoke("/favorites Arsenal"))
         self.assertFalse(self.store.exists())
@@ -78,6 +85,7 @@ class PrivateFavorites(unittest.TestCase):
             dump = "\n".join(db.iterdump())
             self.assertNotIn(OWNER, dump)
             self.assertNotIn(OTHER, dump)
+            self.assertNotIn("raw-test-message", dump)
             self.assertEqual(1, db.execute("SELECT COUNT(*) FROM preferences").fetchone()[0])
         self.assertIn("Cleared", self.invoke("/favorites delete"))
         self.assertEqual({"favorite_teams": []}, json.loads(self.invoke("/favorites export")))
@@ -96,9 +104,10 @@ class PrivateFavorites(unittest.TestCase):
         prefs.update(identity, "user", expected_revision=None,
                      favorite_teams=["Arsenal"], ai_mode="full-ai")
         bounded = self.cfg | {"limits": {"user": 1}}
-        event = dict(platform="whatsapp", scope="direct", addressed=True,
-                     actor_id=OWNER, conversation_id=OWNER, text="/favorites clear")
         stamp = datetime(2026, 1, 1, 12, tzinfo=timezone.utc)
+        event = dict(platform="whatsapp", scope="direct", addressed=True,
+                     actor_id=OWNER, conversation_id=OWNER, text="/favorites clear",
+                     whatsapp_event_id="quota-event", whatsapp_event_at=int(stamp.timestamp()))
         with patch.dict(os.environ, {"GITBALL_QUOTA_KEY": OPERATOR_KEY}):
             self.assertIn("Cleared", response(event, bounded, stamp))
             self.assertEqual("", response(event | {"text": "/favorites Everton"}, bounded, stamp))
@@ -109,12 +118,59 @@ class PrivateFavorites(unittest.TestCase):
     def test_concurrent_update_returns_retry_hint_without_overwrite(self):
         stamp = datetime(2026, 1, 1, 12, tzinfo=timezone.utc)
         event = dict(platform="whatsapp", scope="direct", addressed=True,
-                     actor_id=OWNER, conversation_id=OWNER, text="/favorites Arsenal")
+                     actor_id=OWNER, conversation_id=OWNER, text="/favorites Arsenal",
+                     whatsapp_event_id="conflict-event", whatsapp_event_at=int(stamp.timestamp()))
         prefs = PreferenceStore(self.store, read_key_file(self.key))
         with patch.dict(os.environ, {"GITBALL_QUOTA_KEY": OPERATOR_KEY}), \
              patch("gitball_gateway._favorites_store", return_value=prefs), \
-             patch.object(prefs, "update", side_effect=PreferenceConflict()) as update:
+             patch.object(prefs, "update_whatsapp_favorites", side_effect=PreferenceConflict()) as update:
             text = response(event, self.cfg, stamp)
         self.assertIn("Send /favorites to review", text)
         update.assert_called_once()
         self.assertEqual((), prefs.read(Actor("whatsapp", OWNER)).favorite_teams)
+
+    def test_after_delete_replay_order_and_aging_are_durable(self):
+        e = self.event_at
+        self.assertIn("Saved Arsenal", self.invoke("/favorites Arsenal",
+                      whatsapp_event_id="original-secret-looking-id", whatsapp_event_at=e))
+        self.assertIn("Cleared", self.invoke("/favorites delete",
+                      whatsapp_event_id="delete-id", whatsapp_event_at=e + 1))
+        for token, occurred in (("original-secret-looking-id", e), ("new-at-equal-second", e + 1),
+                                ("new-with-older-time", e), ("original-secret-looking-id", e + 2)):
+            self.assertIn("No change", self.invoke("/favorites Arsenal",
+                          whatsapp_event_id=token, whatsapp_event_at=occurred))
+        self.assertEqual({"favorite_teams": []}, json.loads(self.invoke("/favorites export")))
+        self.assertIn("Saved Everton", self.invoke("/favorites Everton",
+                      whatsapp_event_id="distinct-fresh-command", whatsapp_event_at=e + 3))
+        prefs = PreferenceStore(self.store, read_key_file(self.key))
+        owner = Actor("whatsapp", OWNER)
+        prior = prefs.read(owner)
+        aged = prefs.update_whatsapp_favorites(owner, expected_revision=prior.revision, favorite_teams=(),
+                   event_id="fresh-after-expiry", occurred_at=e + 130, received_at=e + 130, delete_empty=True)
+        self.assertEqual((), aged.favorite_teams)
+        with sqlite3.connect(self.store) as db:
+            self.assertEqual(1, db.execute("SELECT COUNT(*) FROM favorite_dm_receipt").fetchone()[0])
+        with self.assertRaises(PreferenceReplay):
+            # Even an operator clock rollback cannot reopen the erased replay window.
+            prefs.update_whatsapp_favorites(owner, expected_revision=None, favorite_teams=["Arsenal"],
+                   event_id="original-secret-looking-id", occurred_at=e, received_at=e + 5)
+        self.assertEqual((), prefs.read(owner).favorite_teams)
+
+    def test_replay_receipt_and_favorite_write_share_rollback(self):
+        prefs = PreferenceStore(self.store, read_key_file(self.key))
+        owner = Actor("whatsapp", OWNER)
+        common = dict(expected_revision=None, received_at=1000, occurred_at=997, event_id="failed-attempt")
+        # Create the replay tables from an earlier accepted delete.
+        prefs.update_whatsapp_favorites(owner, favorite_teams=(), delete_empty=True,
+                                        **(common | {"occurred_at": 996, "event_id": "baseline"}))
+        with sqlite3.connect(self.store) as db:
+            db.execute("CREATE TRIGGER fail_add BEFORE INSERT ON preferences "
+                       "BEGIN SELECT RAISE(ABORT,'fixture write refused'); END")
+        with self.assertRaises(sqlite3.IntegrityError):
+            prefs.update_whatsapp_favorites(owner, favorite_teams=["Arsenal"], **common)
+        with sqlite3.connect(self.store) as db:
+            self.assertEqual((1,), db.execute("SELECT COUNT(*) FROM favorite_dm_receipt").fetchone())
+            self.assertEqual((996,), db.execute("SELECT occurred FROM favorite_dm_order").fetchone())
+            db.execute("DROP TRIGGER fail_add")
+        self.assertEqual(("Arsenal",), prefs.update_whatsapp_favorites(
+            owner, favorite_teams=["Arsenal"], **common).favorite_teams)

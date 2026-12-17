@@ -276,6 +276,34 @@ def _chat_myfixtures(raw_day, event, cfg, now):
         return "Your fixture digest is unavailable right now. Ordinary sports queries still work."
 
 
+def _read_favorite_restore(payload, matches):
+    """Accept only the private DM export shape and exact current-feed team names."""
+    # Keep objects as pairs to reject duplicate keys and unexpected fields.
+    pairs = json.loads(payload, object_pairs_hook=lambda items: items)
+    if (not isinstance(pairs, list) or len(pairs) != 1
+            or not isinstance(pairs[0], tuple) or pairs[0][0] != "favorite_teams"):
+        raise ValueError("Invalid favorites export.")
+    items = pairs[0][1]
+    if not isinstance(items, list) or not 1 <= len(items) <= 10:
+        raise ValueError("Invalid favorites export.")
+    available = {}
+    for club in {club for _, _, home, away, _ in matches for club in (home, away)}:
+        available.setdefault(unicodedata.normalize("NFC", club.casefold()), []).append(club)
+    teams = []
+    seen = set()
+    for item in items:
+        if (not isinstance(item, str) or not 1 <= len(item) <= 80
+                or item.strip() != item or any(unicodedata.category(ch)[0] == "C" for ch in item)):
+            raise ValueError("Invalid favorite team.")
+        key = unicodedata.normalize("NFC", item.casefold())
+        candidates = available.get(key, [])
+        if len(candidates) != 1 or key in seen:
+            raise ValueError("Unknown, ambiguous or repeated favorite team.")
+        seen.add(key)
+        teams.append(candidates[0])
+    return tuple(teams)
+
+
 def _chat_favorites(command, event, cfg, now):
     from gitball_preferences import Actor, DM_EVENT, PreferenceConflict, PreferenceReplay
 
@@ -292,7 +320,18 @@ def _chat_favorites(command, event, cfg, now):
     # snapshot; unknown text (including pasted credentials) is not echoed
     # or stored. Control words are commands, not team names.
     team = None
-    if mutation and action not in ("clear", "delete"):
+    restored = None
+    if action == "restore" or action.startswith("restore "):
+        payload = command.partition(" ")[2].strip()
+        try:
+            with Path(cfg["data"]).open("rb") as stream:
+                snapshot = bounded_json(stream, 10_000_000)
+            restored = _read_favorite_restore(
+                payload, load_matches(snapshot, ZoneInfo(cfg.get("source_zone", "Europe/London"))))
+        except (OSError, KeyError, TypeError, ValueError, RecursionError):
+            return ("No teams restored. Paste only a /favorites export containing "
+                    "1–10 distinct teams from this instance’s configured football feed.")
+    elif mutation and action not in ("clear", "delete"):
         if len(command) > 80 or any(unicodedata.category(ch)[0] == "C" for ch in command):
             return "Use /favorites followed by one team from this football feed."
         try:
@@ -316,6 +355,11 @@ def _chat_favorites(command, event, cfg, now):
             return "Your favorite teams:\n" + "\n".join("• " + item for item in current.favorite_teams)
         mutation_fields = dict(expected_revision=current.revision, event_id=event_id,
                                occurred_at=event_at, received_at=int(now.timestamp()))
+        if restored is not None:
+            if current.favorite_teams:
+                return "No teams restored. This command only works when your favorites are empty."
+            store.update_whatsapp_favorites(identity, favorite_teams=restored, **mutation_fields)
+            return f"Restored {len(restored)} private favorite team(s) on this GitBall instance."
         if action in ("clear", "delete"):
             store.update_whatsapp_favorites(identity, favorite_teams=(), delete_empty=True, **mutation_fields)
             return "Cleared your saved favorite teams on this GitBall instance."

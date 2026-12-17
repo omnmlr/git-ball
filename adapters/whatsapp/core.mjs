@@ -1,4 +1,5 @@
 import {spawn} from 'node:child_process';
+import {setTimeout as pause} from 'node:timers/promises';
 
 export function route(raw, {allow, you, normalize, sent, now = Date.now() / 1000}) {
   const key = raw?.key;
@@ -104,4 +105,24 @@ export function boundedPilotSend(send, {signal, timeout = 8000} = {}) {
       return send();
     }).then(value => finish(resolve, value), error => finish(reject, error));
   });
+}
+
+// Baileys end() can return immediately when destruction has already started.
+// Observe both the terminal pinned socket status and the underlying WebSocket
+// close. A shutdown promise, closed-event alone, or session error is not proof.
+export async function confirmedPilotClose(sock, {timeout = 5000, poll = 25} = {}) {
+  const checking = new AbortController();
+  try {
+    await boundedPilotSend(async () => {
+      await sock.end(new Error('Local stop'));
+      checking.signal.throwIfAborted();
+      while (sock.getStatus() !== 'destroyed' || sock.ws?.isClosed !== true)
+        await pause(poll, undefined, {signal:checking.signal});
+    }, {timeout});
+    return true;
+  } catch {
+    return false;
+  } finally {
+    checking.abort();
+  }
 }

@@ -89,6 +89,7 @@ TABLE_REQUEST = re.compile(
     r"(?: (\d{4}-\d{2}-\d{2}))?[?!.]?", re.I,
 )
 FAVORITES_REQUEST = re.compile(r"/favorites(?: +(.+?))?", re.I)
+MYFIXTURES_REQUEST = re.compile(r"/myfixtures(?: +(.+?))?", re.I)
 WA_DM_ID = re.compile(r"wa:[0-9]{1,30}@(?:lid|s\.whatsapp\.net)\Z", re.ASCII)
 PRIVATE_BASENAME = re.compile(r"[a-zA-Z0-9_-][a-zA-Z0-9_.-]{0,63}\Z", re.ASCII)
 FORM_REQUEST = re.compile(r"(?:/form|(?:show(?: me)? )?form for) +(.+?)", re.I)
@@ -148,18 +149,139 @@ def _favorites_store(reference):
     return PreferenceStore(path.parent / private["database"], read_key_file(path.parent / private["key_file"]))
 
 
-def _chat_favorites(command, event, cfg, now):
-    from gitball_preferences import Actor, DM_EVENT, PreferenceConflict, PreferenceReplay
-
-    if event.get("scope") != "direct":
-        return "Use a private message to manage your own favorites."
+def _private_favorites_actor(event, cfg):
     actor = event.get("actor_id")
+    if event.get("scope") != "direct":
+        return None, "Use a private message for your favorites."
     if (event.get("platform") != "whatsapp" or event.get("addressed") is not True
             or not isinstance(actor, str) or actor != event.get("conversation_id")
             or WA_DM_ID.fullmatch(actor) is None):
-        return "Favorites need a verified private WhatsApp chat."
+        return None, "Favorites need a verified private WhatsApp chat."
     if not cfg.get("favorites_config"):
-        return "Private favorites are not enabled in this chat."
+        return None, "Private favorites are not enabled in this chat."
+    return actor, None
+
+
+def _snapshot_freshness(snapshot, now, zone):
+    # OpenFootball-shaped historical snapshots may have no refresh clock.
+    # Never use file mtime or match day as a provider check time.
+    stale = snapshot.get("stale") is True
+    checked_raw = snapshot.get("checked_at", snapshot.get("observed_at"))
+    try:
+        def aware(value):
+            if not isinstance(value, str) or len(value) > 50:
+                raise ValueError("Invalid snapshot clock.")
+            clock = datetime.fromisoformat(value[:-1] + "+00:00" if value.endswith("Z") else value)
+            if clock.utcoffset() is None:
+                raise ValueError("An explicit offset is required.")
+            return clock
+        checked = aware(checked_raw)
+        observed = aware(snapshot["observed_at"]) if "observed_at" in snapshot else checked
+        if not observed <= checked <= now:
+            raise ValueError("Invalid snapshot clock.")
+        label = "Last checked: " + checked.astimezone(zone).strftime("%Y-%m-%d %H:%M %Z") + "."
+        stale |= (now - checked).total_seconds() > 900
+    except (ValueError, AttributeError, TypeError):
+        label = "Snapshot check time unknown."
+    return label + (" Stale snapshot; information may be out of date." if stale else "")
+
+
+def _favorite_fixture_rows(matches, favorites, day, now, zone):
+    def key(value):
+        if not isinstance(value, str) or not 0 < len(value) <= 120 or not value.isprintable() or not value.strip():
+            raise ValueError("Invalid snapshot team label.")
+        return unicodedata.normalize("NFC", value.strip()).casefold()
+
+    selected = {key(team) for team in favorites}
+    observations = {}
+    for index, (source_day, kickoff, home, away, score) in enumerate(matches):
+        if index >= 10_000:
+            raise ValueError("Snapshot exceeds the digest row limit.")
+        h, a = key(home), key(away)
+        if h == a or not {h, a} & selected:
+            continue
+        times, scores, labels = observations.setdefault((source_day, h, a), (set(), set(), set()))
+        if kickoff is not None:
+            times.add(kickoff)
+        if score is not None:
+            scores.add(tuple(score))
+        labels.add((home.strip(), away.strip()))
+
+    rows, conflict_count = [], 0
+    today = now.astimezone(zone).date()
+    for (source_day, _, _), (times, scores, labels) in observations.items():
+        viewer_days = {when.astimezone(zone).date() for when in times} or {source_day}
+        if day not in viewer_days:
+            continue
+        if len(times) > 1 or len(scores) > 1:
+            conflict_count += 1
+            continue
+        kickoff = next(iter(times), None)
+        score = next(iter(scores), None)
+        home, away = min(labels)
+        if score is not None and (kickoff <= now if kickoff else source_day <= today):
+            context = "FT, recorded" if kickoff else "FT, recorded; source date"
+            item = f"{home} {score[0]}–{score[1]} {away} ({context})"
+        elif kickoff is None:
+            item = f"{home} vs {away} · time unknown; source date"
+        else:
+            status = "scheduled snapshot" if kickoff > now else "kickoff passed; result unconfirmed"
+            item = f"{kickoff.astimezone(zone):%H:%M %Z} · {home} vs {away} ({status})"
+        rows.append((kickoff is None, kickoff, item))
+    return [item for _, _, item in sorted(rows)], conflict_count
+
+
+def _chat_myfixtures(raw_day, event, cfg, now):
+    from gitball_preferences import Actor
+
+    actor, denied = _private_favorites_actor(event, cfg)
+    if denied:
+        return denied
+    try:
+        zone = ZoneInfo(cfg.get("timezone", "Africa/Lagos"))
+        try:
+            if raw_day is not None and re.fullmatch(r"[0-9]{4}-[0-9]{2}-[0-9]{2}", raw_day) is None:
+                raise ValueError("Use ISO date.")
+            day = date.fromisoformat(raw_day) if raw_day else now.astimezone(zone).date()
+        except ValueError:
+            return "Use /myfixtures with a valid date (YYYY-MM-DD)."
+        store = _favorites_store(cfg["favorites_config"])
+        prefs = store.read(Actor("whatsapp", actor), "user")
+        if not prefs.favorite_teams:
+            return "No favorite teams saved. Try /favorites Arsenal first."
+        with Path(cfg["data"]).open("rb") as stream:
+            snapshot = bounded_json(stream, 10_000_000)
+        source_zone = ZoneInfo(cfg.get("source_zone", "Europe/London"))
+        rows, conflicts = _favorite_fixture_rows(load_matches(snapshot, source_zone),
+                                                  prefs.favorite_teams, day, now, zone)
+        source = cfg.get("source") or "local fixture file"
+        if not isinstance(source, str) or not 0 < len(source) <= 200 or not source.isprintable():
+            raise ValueError("Invalid snapshot source label.")
+        header = [f"⚽ Your fixtures and results · {day} ({zone.key})",
+                  _snapshot_freshness(snapshot, now, zone)]
+        footer = [f"Source: {source} (snapshot, not live)."]
+        if conflicts:
+            footer.insert(0, f"{conflicts} fixture(s) omitted because snapshot rows disagree.")
+        chosen, size = [], len("\n".join(header + footer)) + 70
+        for row in rows:
+            if len(chosen) < 8 and size + len(row) + 1 <= ANALYTICS_RESPONSE_LIMIT:
+                chosen.append(row)
+                size += len(row) + 1
+        if not rows:
+            chosen.append("No matching fixtures or results in this snapshot.")
+        elif len(rows) > len(chosen):
+            chosen.append(f"{len(rows)-len(chosen)} more matches not shown.")
+        return "\n".join(header + chosen + footer)
+    except (OSError, KeyError, sqlite3.Error, TypeError, ValueError, RecursionError):
+        return "Your fixture digest is unavailable right now. Ordinary sports queries still work."
+
+
+def _chat_favorites(command, event, cfg, now):
+    from gitball_preferences import Actor, DM_EVENT, PreferenceConflict, PreferenceReplay
+
+    actor, denied = _private_favorites_actor(event, cfg)
+    if denied:
+        return denied
     action = (command or "").casefold()
     mutation = action not in ("", "export")
     event_id, event_at = event.get("whatsapp_event_id"), event.get("whatsapp_event_at")
@@ -298,6 +420,8 @@ def response(event, cfg, now=None):
              ("chat:" + conversation, int(limits.get("chat", 36)))]
     if not allow(cfg["quota_db"], quota, now.timestamp()):
         return ""  # No spam amplification under quota exhaustion.
+    if personalized := MYFIXTURES_REQUEST.fullmatch(raw):
+        return _chat_myfixtures(personalized[1], event, cfg, now)
     if favorites := FAVORITES_REQUEST.fullmatch(raw):
         return _chat_favorites(favorites[1], event, cfg, now)
     if re.fullmatch(r"/?(?:support|github|star)", raw, re.I):

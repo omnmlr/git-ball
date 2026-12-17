@@ -15,6 +15,17 @@ Once separately authorized and linked, the WhatsApp pilot can accept
 Only teams unambiguously identified in the configured football snapshot
 can be saved. Users need no separate GitBall account.
 
+Ask in the same private chat with `/myfixtures` for today's favorites
+or `/myfixtures 2025-08-16` for a specific date. The digest uses the
+configured viewer time zone; rows with no kickoff use their source date.
+It selects only games involving a favorite, lists a game once even if
+both teams are favorites, and omits conflicting observations. Optional
+snapshot `observed_at` and `checked_at` timestamps require explicit UTC
+offsets. The digest marks a snapshot stale if the source marks it stale
+or it was last checked more than 15 minutes ago. If no valid check time
+is supplied, it says so. This is a source-labelled snapshot, not live
+coverage, and never sends an alert or calls a model.
+
 Enable this **only** in a privately operated WhatsApp pilot. In the pilot's
 existing private gateway config, set `favorites_config` to the absolute
 path of a dedicated operator-owned JSON file (0600), in an operator-owned

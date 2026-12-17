@@ -14,3 +14,37 @@ Initial authorized linking requires the additional `--pair` flag and a private p
 Direct chats can ask naturally. In a group, only bot mentions or replies to an outbound message this process remembers are handled. Reply-only addressing forgets earlier outputs after restart. Ignore history, own messages, unauthorized chats and stale events. No message archive is kept, and this adapter does not read group roster/admin data or send alerts. Group admin privileges are not inferred or passed to the gateway. A recoverable connection failure is retried with capped backoff; logout, replacement, or unknown close reasons stop the session rather than attempting relink. Authorization to connect is separate from installation and testing.
 
 Run `npm test` for offline boundary and Python subprocess tests. Pinned package import and required exports were verified without opening a connection. Live protocol compatibility and end-to-end behavior in a consenting group still require separate qualification.
+
+## Offline subscription and notification rehearsal
+
+The following test invokes the real local chat gateway and the separate **offline-only**
+dispatch CLI in clean subprocesses. It never imports Baileys, contacts a provider, or sends a message:
+
+```sh
+python3 -m unittest discover -s tests -p 'test_whatsapp_alert_replay.py' -v
+```
+
+It covers silent handling of unaddressed group commands, administrator opt-in,
+one watched match shared across subscriptions, duplicate observations, a
+score correction, stale notice expiry, cross-transport isolation and a crash
+after delivery but before acknowledgment. Use a fresh private fixture directory
+for both databases. If preparing your own synthetic outbox, invoke:
+
+```sh
+python3 adapters/whatsapp/replay_alerts.py --offline-replay \
+  --outbox /private/fixtures/alerts.db --sink /private/fixtures/delivered.db \
+  --allow-fixture wa:fixture-group --now 74
+```
+
+The clock and recipients are synthetic. The sink is paired with that outbox,
+and models deduplication by durable notice ID. In the demo, a 60-second lease
+allows restart recovery and a 15-minute age bound prevents stale deliveries.
+The command never accepts real chat IDs and only leases and prunes explicitly
+allowlisted WhatsApp fixture rows without a topic.
+
+This proves fixture behavior, not exactly-once WhatsApp delivery. The current
+pilot does not send alerts over Baileys. A live rollout still needs dedicated
+pairing, group consent, independent validation of send acknowledgments and
+ambiguous retries, and a qualified event source. The queue emits score updates
+and confirmed corrections; it does not infer a goal scorer, assist, VAR,
+fulltime, or another event from a score alone.

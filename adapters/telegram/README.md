@@ -1,0 +1,36 @@
+# Telegram: optional shared football gateway
+
+The existing `telegram_bot.py --data ...` snapshot route is unchanged.
+Operators can opt in to the same deterministic sports gateway used by other
+adapters, including configured fixture provenance, snapshot freshness checks
+and local usage quotas. The gateway does not require AI or a sports API key.
+
+On a privately authorized pilot host, start with [examples/gateway.json](../../examples/gateway.json)
+as a template. Store the copy and its quota database outside the repository,
+remove `synthetic_demo`, use absolute `data` and `quota_db` paths, and configure
+the local `GITBALL_QUOTA_KEY` secret (at least 32 random bytes in a text-safe
+encoding). Supply the authorized bot's `GITBALL_TELEGRAM_TOKEN` through your
+local environment or secret manager. Never commit or send either secret in
+a chat message.
+
+```sh
+python3 telegram_bot.py --gateway-config /absolute/private/gateway.json \
+  --allow-chat YOUR_APPROVED_NUMERIC_CHAT_ID
+```
+
+Repeat `--allow-chat` only for consenting selected chats. Keep the bot's group
+privacy settings enabled. Unlisted chats, ambient group messages, anonymous
+senders and stale updates are ignored before the gateway runs. In groups,
+use `/gitball@YourBotUsername` or reply directly to the bot. Recognized topic
+replies preserve the topic ID; unsupported or invalid topic metadata cannot
+fall back to the main chat. Chat and sender IDs are namespaced before shared
+quota accounting, and the gateway stores keyed quota counters rather than IDs
+or raw messages. For per-installation isolation, use a dedicated quota DB and
+secret; sharing the DB also shares its global quota across processes.
+
+This mode adds no alerts, subscriptions, AI inference or private-message
+history. It does not collect quoted-message contents. Out-of-quota requests
+are silent, and a send with an unknown outcome is not automatically repeated.
+Loopback tests use a fake Bot API and the actual Python gateway; they do not
+establish live Telegram behavior. Check the official [Bot API](https://core.telegram.org/bots/api)
+and qualify one authorized chat before broader use.

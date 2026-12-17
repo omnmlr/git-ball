@@ -3,7 +3,9 @@ import argparse
 import json
 import os
 import re
+import sqlite3
 import time
+from dataclasses import dataclass
 from datetime import datetime, timezone
 from pathlib import Path
 from urllib.request import HTTPRedirectHandler, Request, build_opener
@@ -39,43 +41,90 @@ def make_api(token):
     return call
 
 
-def route(update, bot, allowed, now_epoch):
-    msg = update.get('message', {})
-    sender = msg.get('from', {})
-    chat = msg.get('chat', {})
-    text = msg.get('text')
-    stamp = msg.get('date')
-    chat_id = chat.get('id')
-    if (sender.get('is_bot') is not False or msg.get('sender_chat') or
+@dataclass(frozen=True)
+class RoutedMessage:
+    chat_id: int
+    thread: int | None
+    actor_id: int
+    scope: str
+    prompt: str
+
+    def gateway_event(self):
+        return {
+            'platform': 'telegram', 'scope': self.scope, 'addressed': True,
+            'conversation_id': f'telegram:chat:{self.chat_id}',
+            'actor_id': f'telegram:user:{self.actor_id}',
+            'text': self.prompt,
+        }
+
+
+def fields(value):
+    return value if isinstance(value, dict) else {}
+
+
+def read_route(update, bot, allowed, now_epoch):
+    msg = fields(fields(update).get('message'))
+    sender = fields(msg.get('from'))
+    chat = fields(msg.get('chat'))
+    text, stamp = msg.get('text'), msg.get('date')
+    chat_id, actor_id = chat.get('id'), sender.get('id')
+    kind = chat.get('type')
+    if (sender.get('is_bot') is not False or 'sender_chat' in msg or
+            kind not in ('private', 'group', 'supergroup') or
+            type(actor_id) is not int or not 0 < actor_id < 2**52 or
+            type(chat_id) is not int or chat_id not in allowed or
             type(stamp) is not int or not 0 <= now_epoch - stamp <= 120 or
-            chat_id not in allowed or not isinstance(text, str) or not 0 < len(text) <= 1000):
+            not isinstance(text, str) or not 0 < len(text) <= 1000 or not text.strip() or
+            any(0xD800 <= ord(ch) <= 0xDFFF for ch in text)):
         return None
+    # Do not fall through to a chat-wide reply for unsupported topic formats.
+    thread = msg.get('message_thread_id')
+    if 'direct_messages_topic' in msg:
+        return None
+    if 'message_thread_id' in msg or msg.get('is_topic_message') is True:
+        if kind not in ('private', 'supergroup') or type(thread) is not int or thread <= 0:
+            return None
+        if msg.get('is_topic_message') is False:
+            return None
     command = re.fullmatch(r'/gitball(?:@([a-zA-Z0-9_]+))?(?:\s+(.+))?', text, re.S | re.I)
     identifies_bot = command and command[1] and command[1].casefold() == bot['username'].casefold()
-    replied_to_bot = msg.get('reply_to_message', {}).get('from', {}).get('id') == bot['id']
-    if (chat.get('type') not in ('private', 'group', 'supergroup') or
-            (chat['type'] != 'private' and not (identifies_bot or replied_to_bot)) or
+    replied_to_bot = fields(fields(msg.get('reply_to_message')).get('from')).get('id') == bot['id']
+    if ((kind != 'private' and not (identifies_bot or replied_to_bot)) or
             (command and command[1] and not identifies_bot)):
         return None
-    thread = msg.get('message_thread_id') if msg.get('is_topic_message') else None
     prompt = (command[2] or 'Who dey play today?') if command else text
-    return chat_id, thread, prompt
+    return RoutedMessage(chat_id, thread, actor_id, 'direct' if kind == 'private' else 'group', prompt)
 
 
-def poll_once(api, offset, bot, allowed, answer, epoch=time.time):
+def route(update, bot, allowed, now_epoch):
+    target = read_route(update, bot, allowed, now_epoch)
+    return (target.chat_id, target.thread, target.prompt) if target else None
+
+
+def poll_once(api, offset, bot, allowed, answer, epoch=time.time, *, gateway_answer=None):
     updates = api('getUpdates', {'offset': offset, 'timeout': 20, 'allowed_updates': ['message']})
     send_failures = 0
+    if not isinstance(updates, list):
+        raise APIError('Telegram response was not an updates list.')
+    updates = [u for u in updates if isinstance(u, dict)
+               and type(u.get('update_id')) is int and u['update_id'] >= 0]
     for update in sorted(updates, key=lambda x: x['update_id']):
         if update['update_id'] < offset:
             continue
         offset = update['update_id'] + 1
-        target = route(update, bot, allowed, int(epoch()))
+        now = epoch()
+        target = read_route(update, bot, allowed, int(now))
         if target is None:
             continue
-        chat_id, thread, prompt = target
-        message = {'chat_id': chat_id, 'text': answer(prompt)[:4000]}
-        if thread is not None:
-            message['message_thread_id'] = thread
+        if gateway_answer is None:
+            text = answer(target.prompt)
+        else:
+            text = gateway_answer(target.gateway_event(), datetime.fromtimestamp(now, timezone.utc))
+        if not isinstance(text, str) or not text.strip():
+            continue  # Quota exhaustion and gateway failure must not send empty replies.
+        message = {'chat_id': target.chat_id, 'text': text[:4000]}
+        if target.thread is not None:
+            message['message_thread_id'] = target.thread
         try:
             api('sendMessage', message)
         except APIError:
@@ -84,22 +133,61 @@ def poll_once(api, offset, bot, allowed, answer, epoch=time.time):
     return offset, send_failures
 
 
+def gateway_from_config(path):
+    """Load an operator's config locally. It must not be a synthetic demo config."""
+    from gitball_gateway import bounded_json, response
+    with path.open('rb') as source:
+        cfg = bounded_json(source, 32_768)
+    if (not isinstance(cfg, dict) or cfg.get('synthetic_demo', False) is not False
+            or len(os.environ.get('GITBALL_QUOTA_KEY', '').encode()) < 32):
+        raise ValueError('Use a non-demo config and a local quota secret.')
+    if any(not isinstance(cfg.get(key), str) or not Path(cfg[key]).is_absolute()
+           for key in ('data', 'quota_db')):
+        raise ValueError('Use absolute data and quota database paths.')
+    for name in ('timezone', 'source_zone'):
+        if name in cfg:
+            ZoneInfo(cfg[name])
+    if not isinstance(cfg.get('repo_url'), str) or not cfg['repo_url'].startswith('https://'):
+        raise ValueError('Set the HTTPS GitBall repository URL.')
+
+    def answer(event, now):
+        try:
+            return response(event, cfg, now)
+        except (OSError, ValueError, KeyError, TypeError, sqlite3.Error):
+            # Never print input, credentials or provider/gateway exception payloads.
+            print('GitBall gateway could not answer a Telegram request.', flush=True)
+            return ''
+    return answer
+
+
 def main():
     parser = argparse.ArgumentParser()
-    parser.add_argument('--data', type=Path, required=True)
+    mode = parser.add_mutually_exclusive_group(required=True)
+    mode.add_argument('--data', type=Path)
+    mode.add_argument('--gateway-config', type=Path)
     parser.add_argument('--allow-chat', type=int, action='append', required=True)
     parser.add_argument('--source', default='local fixture file')
     parser.add_argument('--source-zone', default='Europe/London')
     parser.add_argument('--timezone', default='Africa/Lagos')
     args = parser.parse_args()
+    os.umask(0o077)
+    gateway_answer = None
+    if args.gateway_config is not None:
+        try:
+            gateway_answer = gateway_from_config(args.gateway_config)
+        except (OSError, ValueError, TypeError, KeyError):
+            parser.error('Invalid local gateway config. Use non-demo settings and a local quota secret.')
     token = os.environ.get('GITBALL_TELEGRAM_TOKEN', '')
     if not re.fullmatch(r'\d+:[a-zA-Z0-9_-]+', token):
         parser.error('Set GITBALL_TELEGRAM_TOKEN to a valid bot token.')
-    data = tuple(load_matches(json.loads(args.data.read_text(encoding='utf-8')), ZoneInfo(args.source_zone)))
-    zone = ZoneInfo(args.timezone)
+    answer = None
+    if gateway_answer is None:
+        data = tuple(load_matches(json.loads(args.data.read_text(encoding='utf-8')), ZoneInfo(args.source_zone)))
+        zone = ZoneInfo(args.timezone)
+
+        def answer(prompt):
+            return reply(prompt, data, datetime.now(timezone.utc), zone, args.source)
     api = make_api(token)
-    def answer(prompt):
-        return reply(prompt, data, datetime.now(timezone.utc), zone, args.source)
     try:
         bot = api('getMe', {})
         if not bot.get('id') or not bot.get('username'):
@@ -107,7 +195,7 @@ def main():
         offset = 0
         while True:
             try:
-                offset, failures = poll_once(api, offset, bot, set(args.allow_chat), answer)
+                offset, failures = poll_once(api, offset, bot, set(args.allow_chat), answer, gateway_answer=gateway_answer)
                 if failures:
                     print('A response could not be confirmed.', flush=True)
             except APIError:

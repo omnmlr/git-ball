@@ -1,0 +1,69 @@
+import {spawn} from 'node:child_process';
+
+export function route(raw, {allow, you, normalize, sent, now = Date.now() / 1000}) {
+  const key = raw?.key;
+  const chat = key?.remoteJid;
+  const group = typeof chat === 'string' && chat.endsWith('@g.us');
+  const direct = typeof chat === 'string' && /@(?:s\.whatsapp\.net|lid)$/.test(chat);
+  if ((!group && !direct) || !allow.has(chat) || key.fromMe !== false || !key.id) return;
+  const stamp = Number(raw.messageTimestamp);
+  if (!Number.isSafeInteger(stamp) || now - stamp > 120 || stamp - now > 15) return;
+  const ext = raw.message?.extendedTextMessage;
+  const text = raw.message?.conversation ?? ext?.text;
+  if (typeof text !== 'string' || !text.trim() || text.length > 1000) return;
+  const context = ext?.contextInfo;
+  const quote = context?.stanzaId && sent.get(chat + ':' + context.stanzaId);
+  const mentioned = Array.isArray(context?.mentionedJid) &&
+    context.mentionedJid.some(j => typeof j === 'string' && you.has(normalize(j)));
+  if (group && !mentioned && !quote) return;
+  const actor = group ? key.participant : chat;
+  if (typeof actor !== 'string') return;
+  const prefix = mentioned ? /^\s*@\d+\s*/ : /^$/;
+  const cleaned = text.replace(prefix, '').trim();
+  if (!cleaned) return;
+  const explicitCheck = /^\/?fact[ -]?check\s*$/i.test(cleaned);
+  const selected = context?.quotedMessage?.conversation ?? context?.quotedMessage?.extendedTextMessage?.text;
+  const chosenQuote = explicitCheck && (direct || mentioned) && typeof selected === 'string'
+    && selected.length <= 500 ? selected : quote;
+  return {chat, id: chat + ':' + key.id, payload: {
+    text: cleaned, platform: "whatsapp", addressed: true, scope: group ? 'group' : 'direct', conversation_id: 'wa:' + chat, actor_id: 'wa:' + actor,
+    ...(chosenQuote ? {quoted: chosenQuote} : {})
+  }};
+}
+
+export function runGateway({script, config, payload, cwd, python='python3', timeout=8000}) {
+  return new Promise((resolve, reject) => {
+    const proc = spawn(python, [script, '--config', config], {cwd, shell:false, stdio:['pipe','pipe','ignore']});
+    const chunks = [];
+    let bytes = 0;
+    const fail = () => {
+      clearTimeout(timer);
+      proc.kill('SIGKILL');
+      reject(new Error('Gateway unavailable'));
+    };
+    const timer = setTimeout(fail, timeout);
+    proc.stdout.on('data', chunk => {
+      bytes += chunk.length;
+      if (bytes > 16000) fail();
+      else chunks.push(chunk);
+    });
+    proc.once('error', fail);
+    proc.stdin.on('error', fail);
+    proc.once('close', code => {
+      clearTimeout(timer);
+      if (code === 0 && bytes <= 16000) resolve(Buffer.concat(chunks).toString('utf8').trim());
+      else reject(new Error('Gateway unavailable'));
+    });
+    proc.stdin.end(JSON.stringify(payload));
+  });
+}
+
+export function reconnectable(code, reason) {
+  return [reason.connectionClosed, reason.connectionLost, reason.timedOut,
+    reason.restartRequired, reason.unavailableService].filter(Number.isInteger).includes(code);
+}
+
+export function remember(map, key, value, max = 1000) {
+  map.set(key, value);
+  if (map.size > max) map.delete(map.keys().next().value);
+}

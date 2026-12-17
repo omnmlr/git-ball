@@ -1,0 +1,18 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1080" height="608" viewBox="0 0 1080 608" role="img" aria-labelledby="title">
+<title id="title">SYNTHETIC · TROPHY SERIES: Harbour City 3 – 1 Northbridge</title>
+<rect width="1080" height="608" fill="#100e16"/>
+<path d="M0 0H14V608H0Z" fill="#a68aff"/>
+<path d="M64 125H1016M64 491H1016" stroke="#453657" stroke-width="2"/>
+<path d="M540 151V467M96 322H984" stroke="#2d2639" stroke-width="2"/>
+<g font-family="DejaVu Sans,Arial,sans-serif">
+<text x="68" y="87" fill="#b79fff" font-size="26" font-weight="bold" letter-spacing="1.5">SYNTHETIC · TROPHY SERIES</text>
+<text x="1012" y="87" text-anchor="end" fill="#f4f0fb" font-size="25" font-weight="bold">GitBall</text>
+<g fill="#faf8ff" font-weight="bold" font-size="128" text-anchor="middle">
+<text x="298" y="299">3</text><text x="782" y="299">1</text>
+</g>
+<g fill="#f4f0fb" font-weight="bold" font-size="30" text-anchor="middle">
+<text x="298" y="409">Harbour City</text><text x="782" y="409">Northbridge</text>
+</g>
+<text x="68" y="552" fill="#b79fff" font-size="23">MATCH SCORE</text>
+<text x="1012" y="552" fill="#aea6b9" font-size="23" text-anchor="end">FREE &amp; OPEN SOURCE</text>
+</g></svg>

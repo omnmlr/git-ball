@@ -4,3 +4,7 @@ __pycache__/
 .env.*
 analytics/data/
 analytics/reproduced.txt
+
+.gitball-*
+*.sqlite3*
+node_modules/

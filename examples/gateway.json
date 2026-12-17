@@ -1,0 +1,10 @@
+{
+  "synthetic_demo": true,
+  "data": "examples/synthetic.json",
+  "source": "synthetic example",
+  "source_zone": "Europe/London",
+  "timezone": "Africa/Lagos",
+  "repo_url": "https://github.com/omnmlr/git-ball",
+  "quota_db": ".gitball-quota.sqlite3",
+  "limits": { "global": 180, "user": 12, "chat": 36 }
+}

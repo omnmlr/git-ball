@@ -1,0 +1,1 @@
+{"name":"gitball-whatsapp","private":true,"type":"module","engines":{"node":">=20"},"scripts":{"test":"node --test","start":"node run.mjs"},"dependencies":{"@whiskeysockets/baileys":"7.2.3","qrcode-terminal":"0.12.0"}}

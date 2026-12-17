@@ -24,3 +24,7 @@ The data in that example are synthetic. [Run it with an actual OpenFootball seas
 No public bot, cleared live score feed, goal alerts, Discord adapter, or broadcast directory is operating yet. GitBall does not parse or retain ambient chats.
 
 [Contribute](CONTRIBUTING.md) · [Security and privacy](SECURITY.md) · [MIT License](LICENSE)
+
+## Phase 2 pilot
+
+[WhatsApp adapter setup](adapters/whatsapp/README.md) · [Phase 2 results and limits](PHASE-2.md) · [Black-and-purple card example](examples/SCORE-CARD.svg)

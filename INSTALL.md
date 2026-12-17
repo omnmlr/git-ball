@@ -40,6 +40,8 @@ Ask: “Use GitBall's `find_results` for August 15, 2025. Show the result and so
 
 Analytics use the source's calendar date. The server checks the time at each invocation unless `--as-of` pins a replay, but it never updates the operator's snapshot or implies live coverage. Start it again after updating the input file. `--competition` may supply a more specific competition or season label.
 
+For a same-machine client that only supports HTTP, see the [private loopback pilot](docs/PRIVATE-MCP-HTTP.md).
+
 ## Hosted chat apps: endpoint not available yet
 
 Do not paste the GitHub URL into connector settings: it is a repository, not an MCP endpoint. These are starting points for checking your account once a trusted operator supplies a verified public HTTPS URL:

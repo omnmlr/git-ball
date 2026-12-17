@@ -9,6 +9,7 @@ import unittest
 from unittest.mock import Mock, patch
 from urllib.error import HTTPError
 
+from alerts import Alerts, Destination, Observation
 from sports_poll import Round, RoundPoll, provider_read
 
 
@@ -103,6 +104,73 @@ class PollTests(unittest.TestCase):
         self.assertFalse(self.cache()['stale'])
         self.assertEqual(self.cache()['observed_at'], original['observed_at'])
         self.assertEqual(len(self.read.call_args_list), 5)
+
+    def test_authoritative_final_reaches_only_preexisting_subscribers_once(self):
+        complete = self.fixture(
+            matchIsFinished=True, lastUpdateDateTime="2026-12-18T21:16:00Z",
+            matchResults=[{"resultTypeID": 2, "pointsTeam1": 2, "pointsTeam2": 1}],
+        )
+        alerts = Alerts(self.directory / "alerts.sqlite3")
+        for platform, chat in (("wa", "one"), ("telegram", "two")):
+            alerts.set_subscription("openligadb", "1", Destination(platform, chat))
+        alerts.set_subscription("another-provider", "1", Destination("wa", "unrelated"))
+        # Simulates an upgraded DB with the old path's silent score already
+        # stored; the new fulltime must consume its version before legacy apply.
+        self.assertEqual(alerts.apply_observation(Observation("openligadb", "1", 1, 1, 0)), 0)
+        self.initial(self.change_b)
+        self.now = datetime(2026, 12, 18, 21, 20, tzinfo=timezone.utc)
+        def step():
+            return RoundPoll(self.state, self.season, self.read,
+                             lambda: self.now, lambda: 7).step(self.panel, alerts)
+        self.assertEqual(step(), ("change-detected", 0))
+        self.advance(67)
+
+        def subscribe_during_download(*_args):
+            alerts.set_subscription("openligadb", "1", Destination("wa", "late"))
+            return [complete]
+        self.read.side_effect = subscribe_during_download
+        self.assertEqual(step(), ("snapshot", 2))
+        self.assertEqual(step(), ("deferred", 0))  # Fresh RoundPoll instance.
+        for platform, chat in (("wa", "one"), ("telegram", "two")):
+            notice = alerts.claim(int(self.now.timestamp()), platform=platform)
+            self.assertEqual((notice["chat_id"], notice["kind"], notice["home"], notice["away"]),
+                             (chat, "fulltime", 2, 1))
+            self.assertTrue(alerts.ack(notice["id"], notice["receipt"]))
+            self.assertIsNone(alerts.claim(int(self.now.timestamp()), platform=platform))
+        self.assertEqual(alerts.enqueue_openligadb_final("1", 2, (2, 1), 100, 0), 0)
+        self.assertIsNone(alerts.claim(int(self.now.timestamp()), platform="wa"))
+        self.advance(8 * 60 * 60 + 7)
+        self.read.side_effect = ["2026-12-19T05:16:00Z", [complete | {
+            "lastUpdateDateTime": "2026-12-19T05:16:00Z",
+            "matchResults": [{"resultTypeID": 2, "pointsTeam1": 1, "pointsTeam2": 1}],
+        }]]
+        self.assertEqual(step(), ("change-detected", 0))
+        self.advance(67)
+        self.assertEqual(step(), ("snapshot", 0))
+        self.assertIsNone(alerts.claim(int(self.now.timestamp()), platform="wa"))
+
+    def test_final_abstains_without_fresh_matching_and_timed_unfinished_evidence(self):
+        self.initial(self.change_b)
+        from live_feed import normalize, as_utc
+        from sports_poll import new_finals
+        previous = normalize(self.fixture())
+        checked = as_utc("2026-12-18T19:21:07Z")
+        observed = as_utc("2026-12-18T21:30:00Z")
+        good = self.fixture(
+            matchIsFinished=True, lastUpdateDateTime="2026-12-18T21:16:00Z",
+            matchResults=[{"resultTypeID": 2, "pointsTeam1": 2, "pointsTeam2": 1}],
+        )
+        complete = normalize(good)
+        self.assertEqual(list(new_finals([previous], [complete], checked, observed)), [complete])
+        self.assertEqual(list(new_finals([], [complete], checked, observed)), [])
+        self.assertEqual(list(new_finals([complete], [complete], checked, observed)), [])
+        for bad in ({"lastUpdateDateTime": "2026-12-18T21:16:00"},
+                    {"lastUpdateDateTime": "2026-12-18T21:50:00Z"},
+                    {"lastUpdateDateTime": "2026-12-18T19:14:00Z"},
+                    {"team2": {"teamName": "Different away team"}}, {"matchResults": []}):
+            with self.subTest(bad=bad):
+                self.assertEqual(list(new_finals([previous], [normalize(good | bad)],
+                                                 checked, observed)), [])
 
     def test_outside_kickoff_window_waits_eight_hours(self):
         self.now -= timedelta(days=2)

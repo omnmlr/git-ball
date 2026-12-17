@@ -126,6 +126,41 @@ class Alerts:
                 'INSERT INTO notice(sub,seq,home,away,kind,observed_at) SELECT id,?,?,?,?,? FROM subscriptions '
                 'WHERE provider=? AND match_id=?', (ob.sequence, ob.home, ob.away, kind, when, *key)).rowcount
 
+    def openligadb_subscriber_cutoff(self):
+        """Capture the extant subscription IDs before a provider download."""
+        with closing(self._db()) as db:
+            return db.execute("SELECT coalesce(max(id), 0) FROM subscriptions "
+                              "WHERE provider='openligadb'").fetchone()[0]
+
+    def enqueue_openligadb_final(self, match_id, sequence, score, cutoff, observed_at):
+        """Record one authoritative unfinished-to-final transition and its eligible fanout."""
+        with closing(self._db()) as db, db:
+            db.execute('BEGIN IMMEDIATE')
+            db.execute("CREATE TABLE IF NOT EXISTS openligadb_final_receipts "
+                       "(match_id TEXT PRIMARY KEY NOT NULL)")
+            prior = db.execute("SELECT seq, home, away FROM scores "
+                               "WHERE provider='openligadb' AND match_id=?", (match_id,)).fetchone()
+            # Upgraded databases may already have a score baseline. Never
+            # move its version backwards or treat a decline as an amendment.
+            if prior and (sequence <= prior["seq"] or score[0] < prior["home"]
+                         or score[1] < prior["away"]):
+                return 0
+            first = db.execute("INSERT OR IGNORE INTO openligadb_final_receipts VALUES (?)",
+                               (match_id,)).rowcount
+            # Consume this version in the legacy score path in the same
+            # transaction, even when every eligible recipient opted out.
+            db.execute("INSERT INTO scores VALUES('openligadb',?,?,?,?) "
+                       "ON CONFLICT(provider,match_id) DO UPDATE SET "
+                       "seq=excluded.seq, home=excluded.home, away=excluded.away",
+                       (match_id, sequence, *score))
+            if not first:
+                return 0
+            return db.execute(
+                "INSERT OR IGNORE INTO notice(sub,seq,home,away,kind,observed_at) "
+                "SELECT id,?,?,?,'fulltime',? FROM subscriptions "
+                "WHERE provider='openligadb' AND match_id=? AND id<=?",
+                (sequence, *score, observed_at, match_id, cutoff)).rowcount
+
     def claim(self, now, lease_seconds=60, *, platform=None, max_age=None, allowed_chats=None):
         """Lease oldest sendable row. Delivery is at-least-once, not exactly once.
 

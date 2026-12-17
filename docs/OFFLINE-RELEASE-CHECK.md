@@ -13,7 +13,8 @@ node --test adapters/whatsapp/core.test.mjs
 
 The first command passes synthetic data through the shipped entry points:
 fixture and table replies, silence for an unaddressed group, a private Discord
-response fixture, the no-network WhatsApp preflight, MCP discovery and a scored
+response fixture, a fake Telegram topic reply with an ambiguous send and no
+retry within the polling session, the no-network WhatsApp preflight, MCP discovery and a scored
 result, the SVG renderer, and ordered goal/correction/full-time receipts
 recovered by separate processes on the same temporary database. It uses a fresh
 scratch directory and no accounts or real credentials. The WhatsApp preflight

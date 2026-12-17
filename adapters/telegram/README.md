@@ -5,6 +5,22 @@ Operators can opt in to the same deterministic sports gateway used by other
 adapters, including configured fixture provenance, snapshot freshness checks
 and local usage quotas. The gateway does not require AI or a sports API key.
 
+## Try it without a bot account
+
+From the repository root, run:
+
+```sh
+python3 -m adapters.telegram.rehearsal
+```
+
+The fake Bot API feeds the real adapter a synthetic match query, ambient group
+chat, an unlisted chat and a stale command. Only the addressed query attempts
+a reply, in the original topic. An ambiguous send is not repeated during this
+polling session. It uses temporary local state only: no token, provider request
+or real delivery. A process restart's delivery guarantees are not exercised.
+
+## Authorized pilot
+
 On a privately authorized pilot host, start with [examples/gateway.json](../../examples/gateway.json)
 as a template. Store the copy and its quota database outside the repository,
 remove `synthetic_demo`, use absolute `data` and `quota_db` paths, and configure

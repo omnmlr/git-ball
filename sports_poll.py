@@ -224,7 +224,7 @@ class RoundPoll:
                        (now.timestamp() + reserve + pause,))
         kind = "snapshot" if row["pending"] is not None else "probe"
         cutoff = (alerts.openligadb_subscriber_cutoff() if alerts and kind == "snapshot"
-                  and row["pending_final"] else 0)
+                  and row["pending_final"] else None)
         try:
             result = self.read(kind, self.round)
             if kind == "snapshot":
@@ -255,7 +255,7 @@ class RoundPoll:
             return ("change-detected" if changed else "unchanged"), 0
         snapshot = Snapshot(ended, matches)
         count = 0
-        if cutoff:
+        if cutoff is not None:
             # The outbox receipt and its fanout commit together, before the snapshot.
             # If interrupted, retry cannot backfill this result to newer subscribers.
             checked = as_utc(row["checked_at"])

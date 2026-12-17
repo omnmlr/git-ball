@@ -9,7 +9,7 @@ import unittest
 from unittest.mock import Mock, patch
 from urllib.error import HTTPError
 
-from alerts import Alerts, Destination
+from alerts import Alerts, Destination, Observation
 from sports_poll import Round, RoundPoll, provider_read
 
 
@@ -114,6 +114,9 @@ class PollTests(unittest.TestCase):
         for platform, chat in (("wa", "one"), ("telegram", "two")):
             alerts.set_subscription("openligadb", "1", Destination(platform, chat))
         alerts.set_subscription("another-provider", "1", Destination("wa", "unrelated"))
+        # Simulates an upgraded DB with the old path's silent score already
+        # stored; the new fulltime must consume its version before legacy apply.
+        self.assertEqual(alerts.apply_observation(Observation("openligadb", "1", 1, 1, 0)), 0)
         self.initial(self.change_b)
         self.now = datetime(2026, 12, 18, 21, 20, tzinfo=timezone.utc)
         def step():

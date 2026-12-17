@@ -1,0 +1,82 @@
+[
+  {
+    "provider": "synthetic-demo",
+    "match_id": "demo-match-a",
+    "source_ref": "synthetic-fixture/1",
+    "sequence": 1,
+    "kind": "kickoff",
+    "event_time": "2026-01-08T19:00:00Z",
+    "observed_at": "2026-01-08T19:00:10Z",
+    "score": [
+      0,
+      0
+    ]
+  },
+  {
+    "provider": "synthetic-demo",
+    "match_id": "demo-match-a",
+    "source_ref": "synthetic-fixture/2",
+    "sequence": 2,
+    "kind": "goal",
+    "event_time": "2026-01-08T19:09:00Z",
+    "observed_at": "2026-01-08T19:09:15Z",
+    "score": [
+      1,
+      0
+    ],
+    "side": "home"
+  },
+  {
+    "provider": "synthetic-demo",
+    "match_id": "demo-match-a",
+    "source_ref": "synthetic-fixture/3",
+    "sequence": 3,
+    "kind": "goal_overturned",
+    "event_time": "2026-01-08T19:11:00Z",
+    "observed_at": "2026-01-08T19:11:05Z",
+    "score": [
+      0,
+      0
+    ],
+    "corrects_sequence": 2
+  },
+  {
+    "provider": "synthetic-demo",
+    "match_id": "demo-match-a",
+    "source_ref": "synthetic-fixture/4",
+    "sequence": 4,
+    "kind": "halftime",
+    "event_time": "2026-01-08T19:47:00Z",
+    "observed_at": "2026-01-08T19:47:15Z",
+    "score": [
+      0,
+      0
+    ]
+  },
+  {
+    "provider": "synthetic-demo",
+    "match_id": "demo-match-a",
+    "source_ref": "synthetic-fixture/5",
+    "sequence": 5,
+    "kind": "second_half_kickoff",
+    "event_time": "2026-01-08T20:04:00Z",
+    "observed_at": "2026-01-08T20:04:12Z",
+    "score": [
+      0,
+      0
+    ]
+  },
+  {
+    "provider": "synthetic-demo",
+    "match_id": "demo-match-a",
+    "source_ref": "synthetic-fixture/6",
+    "sequence": 6,
+    "kind": "fulltime",
+    "event_time": "2026-01-08T20:53:00Z",
+    "observed_at": "2026-01-08T20:53:04Z",
+    "score": [
+      0,
+      0
+    ]
+  }
+]

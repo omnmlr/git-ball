@@ -1,6 +1,8 @@
 # Repeatable offline release check
 
-Run from a clean checkout with Python 3.10+ and Node.js 20+:
+Run from a clean Linux or macOS checkout with Python 3.10+, the system IANA
+time-zone database, and Node.js 20+. The WhatsApp preflight uses POSIX file
+permissions; this full rehearsal is not qualified on Windows:
 
 ```sh
 python3 scripts/offline-release-check.py

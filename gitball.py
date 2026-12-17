@@ -1,0 +1,138 @@
+import argparse
+import json
+import re
+from datetime import date, datetime, timedelta, timezone
+from pathlib import Path
+from zoneinfo import ZoneInfo
+
+
+def load_matches(document, source_zone):
+    for row in document['matches']:
+        score = row.get('score')
+        score = score.get('ft') if isinstance(score, dict) else score
+        if not (isinstance(score, list) and len(score) == 2 and
+                all(type(n) is int and n >= 0 for n in score)):
+            score = None
+        day = date.fromisoformat(row['date'])
+        kickoff = (datetime.fromisoformat(row['date'] + 'T' + row['time'])
+                   .replace(tzinfo=source_zone).astimezone(timezone.utc)
+                   if row.get('time') else None)
+        yield day, kickoff, row['team1'], row['team2'], score
+
+
+ALIASES = {'man utd':'manchester united', 'man united':'manchester united',
+           'man city':'manchester city', 'spurs':'tottenham hotspur',
+           'wolves':'wolverhampton wanderers'}
+WORD = re.compile(r"[a-z0-9]+")
+
+
+def reply(query, matches, now, viewer_zone, source_label):
+    q = ' '.join(WORD.findall(query.casefold()))
+    if re.search(r'\bwhere .*?watch\b|\b(?:goalscorer|goalscorers|lineups?|injuries|odds|standings|compare|scored|score first|assists?|red cards?|yellow cards?)\b', q):
+        return 'That statistic or broadcast lookup is not supported by this snapshot.'
+    if re.search(r'\blive\b|\bnow\b|\bcurrently\b', q):
+        return 'Live scores are unavailable: no live feed is configured.'
+    target = now.astimezone(viewer_zone).date()
+    if 'yesterday' in q:
+        target -= timedelta(days=1)
+    elif 'tomorrow' in q:
+        target += timedelta(days=1)
+    elif m := re.search(r'\b(\d{4}) (\d{2}) (\d{2})\b', q):
+        try:
+            target = date(*map(int, m.groups()))
+        except ValueError:
+            return 'That date is invalid. Use YYYY-MM-DD.'
+    tonight = 'tonight' in q
+    window = re.search(r'\bnext (?:the )?(\d+|an?|one|two|three) (minutes?|hours?)\b', q)
+    if window:
+        value, unit = window.groups()
+        n = int(value) if value.isdecimal() else {'a':1,'an':1,'one':1,'two':2,'three':3}[value]
+        if not 1 <= n <= (24 if unit.startswith('hour') else 1440):
+            return 'Choose a window between 1 minute and 24 hours.'
+        end = now + timedelta(minutes=n * (60 if unit.startswith('hour') else 1))
+    elif 'next hour' in q:
+        window, end = True, now + timedelta(hours=1)
+    for word, expansion in ALIASES.items():
+        q = re.sub(r'\b' + word + r'\b', expansion, q)
+    clubs = {club for _, _, a, b, _ in matches for club in (a, b)}
+    matched = set()
+    for club in clubs:
+        tokens = WORD.findall(club.casefold())
+        names = {' '.join(tokens), ' '.join(t for t in tokens if t not in {'fc', 'afc'})}
+        if any(name and re.search(r'\b' + re.escape(name) + r'\b', q) for name in names):
+            matched.add(club)
+    if not matched and re.search(r'\b(?:fixtures?|results|matches|games) for\b', q):
+        return 'The requested team is not recognized in this snapshot.'
+    if not matched and not re.search(r'\b(who|fixture|fixtures|matches|games|results|scores|schedule)\b', q):
+        return 'Try “Who dey play today?” or “What was the Arsenal result yesterday?”'
+    results_only = bool(re.search(r'\bresults?\b', q))
+    outcomes = []
+    missing = 0
+    for day, kickoff, a, b, score in matches:
+        if matched and not matched.intersection((a,b)):
+            continue
+        if score is None and results_only:
+            continue
+        if score is not None and (kickoff > now if kickoff else day > now.astimezone(viewer_zone).date()):
+            continue
+        if tonight and (kickoff is None or score is not None or
+                        kickoff.astimezone(viewer_zone).hour < 18 or kickoff < now):
+            continue
+        if window:
+            if kickoff is None:
+                missing += 1
+                continue
+            if score is not None or not now <= kickoff < end:
+                continue
+        elif (kickoff.astimezone(viewer_zone).date() if kickoff else day) != target:
+            continue
+        if score is not None:
+            line = f'{a} {score[0]}–{score[1]} {b} (FT)'
+        else:
+            stamp = kickoff.astimezone(viewer_zone).strftime('%H:%M %Z') if kickoff else 'time unknown; source date'
+            line = f'{stamp} · {a} vs {b} (scheduled snapshot)'
+        outcomes.append(line)
+    result = '\n'.join(outcomes[:12]) or 'No matching fixtures or results in this snapshot.'
+    if len(outcomes) > 12:
+        result += f'\n+{len(outcomes)-12} more matches.'
+    if window and missing:
+        result += '\nUndated kickoff times cannot be included in time windows.'
+    return f'{result}\nSource: {source_label} (snapshot, not live).'
+
+
+def whatsapp_text(event):
+    # Canonical fixture envelope, not a raw WhatsApp connection.
+    if event.get('from_bot') is not False or event.get('scope') not in ('direct', 'group'):
+        return None
+    if event['scope'] == 'group' and event.get('addressed') is not True:
+        return None
+    body = event.get('text')
+    return body if isinstance(body, str) and 0 < len(body) <= 1000 else None
+
+
+def main():
+    parser = argparse.ArgumentParser()
+    parser.add_argument('--data', type=Path, required=True)
+    parser.add_argument('--source-zone', default='Europe/London')
+    parser.add_argument('--timezone', default='Africa/Lagos')
+    parser.add_argument('--now', help='ISO 8601 aware clock for replay')
+    parser.add_argument('--source', default='local fixture file')
+    inputs = parser.add_mutually_exclusive_group(required=True)
+    inputs.add_argument('--ask')
+    inputs.add_argument('--whatsapp-fixture', type=Path)
+    args = parser.parse_args()
+    if args.now:
+        now = datetime.fromisoformat(args.now)
+        if now.tzinfo is None:
+            parser.error('--now must include a UTC offset')
+    else:
+        now = datetime.now(timezone.utc)
+    query = args.ask if args.ask is not None else whatsapp_text(json.loads(args.whatsapp_fixture.read_text(encoding='utf-8')))
+    if query:
+        data = json.loads(args.data.read_text(encoding='utf-8'))
+        matches = tuple(load_matches(data, ZoneInfo(args.source_zone)))
+        print(reply(query, matches, now, ZoneInfo(args.timezone), args.source))
+
+
+if __name__ == '__main__':
+    main()

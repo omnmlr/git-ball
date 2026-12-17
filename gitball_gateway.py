@@ -104,7 +104,7 @@ def response(event, cfg, now=None):
         return "💜 *Support GitBall*\nIf GitBall helps, a GitHub star is appreciated:\n" + cfg["repo_url"]
     if re.fullmatch(r"/?(?:help|start|hi|hello|hey|how far|wetin you fit do)[?!]?", raw, re.I):
         return ("⚽ *GitBall* · Sports, for everyone.\n"
-                "Try “Who dey play today?” or “Show results on 2025-08-15.”\n"
+                "Try “Who dey play today?” or “Show results on 2025-08-16.”\n"
                 "Reply to a dated score with /factcheck to check it against the source.\n"
                 "Coverage depends on the configured football feed.")
     if re.fullmatch(r"/?bundesliga(?: fixtures| scores)?", raw, re.I):

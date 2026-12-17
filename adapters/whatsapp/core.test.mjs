@@ -157,7 +157,9 @@ test('offline WhatsApp addressing routes favorites only for the same private cha
   const data=fileURLToPath(new URL('../../examples/synthetic.json',import.meta.url));
   const cwd=fileURLToPath(new URL('../../',import.meta.url));
   const send=(payload)=>runGateway({script,config,payload,cwd});
-  const directEvent=(text)=>route({...dm,message:{conversation:text}},options).payload;
+  const now=Math.floor(Date.now()/1000), stamp=now-15;
+  const directEvent=(text,id='read-event',eventAt=stamp)=>route({...dm,
+    key:{...dm.key,id},messageTimestamp:eventAt,message:{conversation:text}},{...options,now}).payload;
   try {
     // Synthetic key bytes and recipient, with no socket and no real credentials.
     writeFileSync(key,Buffer.alloc(32,7),{mode:0o600});
@@ -165,13 +167,21 @@ test('offline WhatsApp addressing routes favorites only for the same private cha
       database:'prefs.sqlite3'}),{mode:0o600});
     writeFileSync(config,JSON.stringify({data,synthetic_demo:true,quota_db:join(state,'quota.sqlite3'),
       repo_url:'https://github.com/omnmlr/git-ball',favorites_config:privateConfig}),{mode:0o600});
-    assert.match(await send(directEvent('/favorites Arsenal')),/Saved Arsenal/);
+    const original=directEvent('/favorites Arsenal','adapter-original',stamp);
+    assert.match(await send(original),/Saved Arsenal/);
     const inGroup=groupMessage({mentionedJid:[bot]});
     inGroup.message.extendedTextMessage.text='@10 /favorites export';
     assert.match(await send(route(inGroup,options).payload),/Use a private message/);
     assert.equal(route({...inGroup,message:{conversation:'/favorites'}},options),undefined);
-    assert.deepEqual(JSON.parse(await send(directEvent('/favorites export'))),
-      {favorite_teams:['Arsenal']});
+    assert.deepEqual(JSON.parse(await send(directEvent('/favorites export'))),{favorite_teams:['Arsenal']});
+    assert.match(await send(directEvent('/favorites delete','adapter-delete',stamp+1)),/Cleared/);
+    // A newly routed duplicate arrives through a fresh gateway process,
+    // ignoring any in-memory seen map a prior process would have held.
+    const replay=directEvent('/favorites Arsenal','adapter-original',stamp);
+    assert.match(await send(replay),/No change/);
+    assert.deepEqual(JSON.parse(await send(directEvent('/favorites export'))),{favorite_teams:[]});
+    assert.match(await send(directEvent('/favorites Everton','adapter-fresh',stamp+2)),/Saved Everton/);
+    assert.deepEqual(JSON.parse(await send(directEvent('/favorites export'))),{favorite_teams:['Everton']});
   } finally {
     rmSync(state,{recursive:true,force:true});
   }

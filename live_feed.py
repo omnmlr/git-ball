@@ -1,13 +1,10 @@
 """Bounded public OpenLigaDB Bundesliga snapshot, never evidence of 'in play'."""
 from dataclasses import dataclass, replace
 from datetime import datetime, timedelta, timezone
-import json
 from threading import Lock
-from urllib.request import build_opener, HTTPRedirectHandler
+from urllib.request import HTTPRedirectHandler
 
-URL = 'https://api.openligadb.de/getmatchdata/bl1'
 SOURCE = 'Data from OpenLigaDB (www.openligadb.de), licensed under ODbL 1.0'
-MAX_BYTES = 2 * 1024 * 1024
 
 
 @dataclass(frozen=True)
@@ -90,18 +87,8 @@ class NoRedirect(HTTPRedirectHandler):
         return None
 
 
-def fetch():
-    with build_opener(NoRedirect()).open(URL, timeout=12) as response:
-        if response.geturl() != URL:
-            raise ValueError('Provider changed endpoint')
-        payload = response.read(MAX_BYTES + 1)
-        if len(payload) > MAX_BYTES:
-            raise ValueError('Provider response too large')
-        return json.loads(payload)
-
-
 class OpenLigaDB:
-    def __init__(self, *, fetcher=fetch, clock=utc_now, ttl=60, max_age=900):
+    def __init__(self, *, fetcher, clock=utc_now, ttl=60, max_age=900):
         if not 0 < ttl <= max_age:
             raise ValueError('Invalid cache settings')
         self._fetcher = fetcher
@@ -114,7 +101,7 @@ class OpenLigaDB:
         self._lock = Lock()
 
     def current(self):
-        """Return current-round Bundesliga records; raise on unavailability."""
+        """Read injected records only. The real API is owned by sports_poll.py."""
         with self._lock:
             now = self._clock()
             if self._attempt is None or not timedelta(0) <= now - self._attempt < self._ttl:

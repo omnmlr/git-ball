@@ -1,9 +1,11 @@
 from concurrent.futures import ThreadPoolExecutor
+from contextlib import closing
 from datetime import date
 from pathlib import Path
+import sqlite3
 import tempfile
 import unittest
-from unittest.mock import Mock
+from unittest.mock import Mock, patch
 
 from gitball_ai import (ChatCompletion, DailyQuota, Evidence,
                         answer_with_optional_ranking, grounded_answer)
@@ -87,6 +89,19 @@ class ScopedQuotaTests(AiTestCase):
             self.assertEqual(sum(pool.map(take, range(32))), 4)
         self.assertTrue(DailyQuota(self.quota.path, 5).take(self.day))
         self.assertFalse(DailyQuota(self.quota.path, 5).take(self.day))
+
+    def test_persistent_writer_lock_denies_without_consuming_either_budget(self):
+        shared = DailyQuota(self.quota.path, 2)
+        actor = shared.for_actor("local:example", secret=self.key, maximum=1)
+        with closing(sqlite3.connect(self.quota.path)) as competing:
+            competing.execute("BEGIN IMMEDIATE")
+            with patch("gitball_ai.SQLITE_BUSY_TIMEOUT", 0.02):
+                self.assertFalse(actor.take(self.day))
+            competing.rollback()
+        self.assertTrue(actor.take(self.day))
+        self.assertFalse(actor.take(self.day))
+        self.assertTrue(shared.take(self.day))
+        self.assertFalse(shared.take(self.day))
 
     def test_rejected_config_fails_before_creating_database(self):
         for identity, key, limit in (("", self.key, 1), ("platform:id", b"bad", 1),

@@ -17,10 +17,27 @@ class GatewayTests(unittest.TestCase):
             self.assertEqual("", response(dict(event, addressed=False), cfg, now))
             self.assertIn(cfg["repo_url"], response(event, cfg, now))
             self.assertEqual("", response(event, cfg, now))
-            self.assertIn("Free", response(dict(event, actor_id="bob"), cfg, now))
+            self.assertIn("GitHub star", response(dict(event, actor_id="bob"), cfg, now))
             self.assertEqual("", response(dict(event, actor_id="eve"), cfg, now))
             with sqlite3.connect(path) as db:
                 self.assertNotIn("alice", "\n".join(db.iterdump()))
+
+    def test_welcome_and_fixture_reply_keep_promotion_optional(self):
+        with tempfile.TemporaryDirectory() as directory:
+            cfg = {"synthetic_demo": True, "quota_db": Path(directory) / "quota.sqlite3",
+                   "data": Path(__file__).resolve().parents[1] / "examples/synthetic.json",
+                   "source": "synthetic test", "repo_url": "https://github.com/omnmlr/git-ball"}
+            event = {"scope": "group", "addressed": True, "actor_id": "alice",
+                     "conversation_id": "chat", "text": "How far?"}
+            now = datetime(2025, 8, 16, tzinfo=timezone.utc)
+            self.assertEqual("", response(dict(event, addressed=False), cfg, now))
+            self.assertIn("Who dey play today?", response(event, cfg, now))
+            sports = response(dict(event, text="Who dey play on 2025-08-16?"), cfg, now)
+            self.assertIn("Source: synthetic test", sports)
+            self.assertIn("Powered by GitBall", sports)
+            self.assertNotIn("star", sports.lower())
+            self.assertNotIn(cfg["repo_url"], sports)
+            self.assertIn(cfg["repo_url"], response(dict(event, text="/support"), cfg, now))
 
     def test_quoted_score_check(self):
         with tempfile.TemporaryDirectory() as directory:

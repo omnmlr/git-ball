@@ -1,0 +1,27 @@
+# $0 live football feed qualification
+
+Checked December 17, 2026. **Research only: no new production feed is cleared.** The evidence below is limited to published terms, documentation and completed-match web pages. No API requests, live monitoring, provider account, paid resource or deployment were used.
+
+## Best lead: SportScore
+
+[Developer documentation](https://sportscore.com/developers/) advertises no-key, attribution-tier live scores, fixture details, standings and statistics, with approximately 10,000 requests per IP per day and 60-second edge caching. It explicitly lists chat alert bots and MCP apps as potential uses. Its [NPFL season page](https://sportscore.com/football/competition/nigeria/nigeria-premier-league/9k82rekhv1zrepz/2026-2027/) shows that the competition is tracked, not that each event is available or timely.
+
+One cross-check: [the NPFL fixture record](https://npfl.com.ng/event/sporting-lagos-fc-vs-rangers-international-fc-2/) and [SportScore's match detail](https://sportscore.com/football/match/enugu-rangers-international-vs-sporting-lagos-fc/2y8m4zh52dwwql0/) both show Sporting Lagos home, 0–0 Rangers, December 9, 2026 (16:00 WAT / 15:00 UTC). The SportScore page heading and URL reverse the clubs, and its [country overview](https://sportscore.com/football/country/nigeria/) was indexed with an older scheduled date. Match detail showed two yellows and no lineups; the league's match page displayed zeros for cards. That is an unresolved field discrepancy, not proof either way. Use stable IDs and validated fields; never infer home/away from slugs or mistake missing events for zeros.
+
+**Release gate:** Provider documentation describes a visible, dofollow attribution link. [General site terms](https://sportscore.com/terms/) restrict public use of protected works without consent. Do not infer the developer offer authorizes all upstream content, cache retention, public redistribution, or substitution of chat and assistant attribution when GitBall cannot control link attributes or presentation. Confirm channel-specific scope (WhatsApp, Telegram, Discord, MCP clients and generated cards), exact permissible attribution, allowed data fields and retention, and any effect of optional paid AI. Exclude logos, photo assets, media and odds; do not activate until the scope is clear and authorized.
+
+## Alternatives
+
+| Source | Decision |
+| --- | --- |
+| [OpenLigaDB](https://www.openligadb.de/en/terms-of-use) | Keep the [existing limited pilot design](OPENLIGADB-POLLING.md). The [ODbL data grant](https://www.openligadb.de/en/license) is explicit, but updates are community-entered and lack timeliness guarantees. No qualified NPFL feed. |
+| [API-Football](https://www.api-football.com/coverage/) | Lists NPFL and Federation Cup; [free quota](https://www.api-football.com/pricing) is 100 requests/day and plan/season-specific detail remains untested. [Terms](https://www.api-football.com/terms) expressly grant no publication license; not an eligible public feed on that evidence. |
+| [Sportmonks](https://www.sportmonks.com/football-api/how-football-api-works/) | Free live data is limited to Danish Superliga and Scottish Premiership; [terms](https://www.sportmonks.com/terms-of-service/) expressly require prior written consent for redistribution, including API and MCP. |
+| [football-data.org](https://www.football-data.org/pricing), [OpenFootAPI](https://openfootapi.com/pricing), [TheSportsDB](https://www.thesportsdb.com/api.php) | Respectively free delayed scores, paid live events, and paid two-minute livescores. Do not treat public previews as live feeds. |
+
+## Operator qualification after authorization
+
+1. Pin the exact terms, permitted surfaces, allowed fields, attribution screenshots in actual clients, storage limits and permitted request budget. Keep a manual disable switch and an archive-only fallback; no anonymous claims of real-time coverage.
+2. Instrument one shared collector. One shared listing plus at most five detail requests every minute for 24 hours is at most `(1 + 5) × 1,440 = 8,640` upstream calls before retries, other traffic, or additional competitions. This is sizing math, not a target; avoid polling faster than the edge cache, fetch only permitted active fixture details, use much slower off-window discovery, jitter and respect throttling, and reserve headroom below the published approximate IP budget. Count retries and other traffic too. Never poll per subscriber.
+3. Compare several actual NPFL fixtures and a top-league control against timestamped official references over separate matchdays. Lock fixture identity and kickoff time zone; record status and final-score completeness for the entire chosen sample, not just hits. Check goal, overturn and correct final score if observed; verify which disciplinary and lineup fields really exist. Missing evidence must stay unknown; label conflicts and do not issue unsupported alerts. Keep synthetic correction tests separate from real correction evidence.
+4. For each confirmed event capture reference timestamp (and whether it denotes the event or reference publication), first provider observation, and first delivery receipt on an authorized test transport. Report sample sizes, missing timestamps, median and p95 observation/delivery gaps where sample sizes justify them, and 429/5xx rates. Minute-only match clocks or unknown broadcast delay cannot prove absolute field-to-device latency. A completed snapshot cannot prove live updates; qualify each competition and alert category separately.

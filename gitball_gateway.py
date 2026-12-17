@@ -394,6 +394,106 @@ def _chat_analytics(table_request, form_request, cfg, snapshot, matches, now, so
     return "\n".join(header + chosen + footer)
 
 
+MATCH_FOLLOW = re.compile(
+    r"(?:(?P<list>/follows|my followed matches)|"
+    r"(?P<verb>/(?:subscribe|unsubscribe|follow|unfollow)|follow|unfollow) +(?P<target>[^?\n]{1,200}))[?]?",
+    re.I | re.ASCII,
+)
+MATCH_CODE = re.compile(r"#?([1-9][0-9]{0,15})\Z", re.ASCII)
+
+
+def _openligadb_follow_options(cfg, now):
+    """The configured poller's recent snapshot is the sole writable match scope."""
+    try:
+        with Path(cfg["bundesliga_cache"]).open("rb") as source:
+            snapshot = bounded_json(source, 256_000)
+        if snapshot["provider"] != "openligadb" or snapshot["stale"] is not False:
+            return None
+        observed = datetime.fromisoformat(snapshot["observed_at"])
+        checked = datetime.fromisoformat(snapshot["checked_at"])
+        if not observed <= checked <= now or (now - checked).total_seconds() > 900:
+            return None
+        rows = snapshot["matches"]
+        if not isinstance(rows, list) or len(rows) > 32:
+            return None
+        seen, candidates = set(), []
+        for row in rows:
+            match_id = row["match_id"]
+            if not isinstance(match_id, str) or not MATCH_CODE.fullmatch(match_id) or match_id.startswith("#"):
+                return None
+            if match_id in seen:
+                return None
+            seen.add(match_id)
+            at = datetime.fromisoformat(row["kickoff"])
+            if at.tzinfo is None:
+                return None
+            if row["status"] != "scheduled" or at <= now:
+                continue
+            teams = (row["home"], row["away"])
+            if any(not isinstance(t, str) or not 0 < len(t) <= 100 or not t.isprintable() for t in teams):
+                return None
+            candidates.append((match_id, at, *teams))
+        return sorted(candidates, key=lambda row: (row[1], row[0]))
+    except (OSError, TypeError, KeyError, ValueError):
+        return None
+
+
+def _chat_follow(command, event, cfg, now):
+    if not cfg.get("alerts_db") or event.get("platform") != "whatsapp":
+        return "The subscription pilot is not configured for this chat."
+    from alerts import Alerts, Destination
+    group = event["scope"] == "group"
+    actor, chat = event["actor_id"], event["conversation_id"]
+    if group and actor not in cfg.get("alert_admins", {}).get(chat, []):
+        return "Only a configured group administrator can change subscriptions or view follows."
+    if not group and (actor != chat or (not cfg.get("synthetic_demo") and not WA_DM_ID.fullmatch(chat))):
+        return "The subscription pilot is not configured for this chat."
+    destination = Destination("whatsapp", chat, group=group, admin=group)
+    if command["list"]:
+        match_ids = Alerts(cfg["alerts_db"]).followed_matches("openligadb", destination)
+        if not match_ids:
+            return "This chat has no followed matches in the local pilot."
+        suffix = " (showing the first 10)" if len(match_ids) > 10 else ""
+        ids = ", ".join("#" + code for code in match_ids[:10])
+        return f"Followed matches in this chat{suffix}: {ids}.\nUse “unfollow #42” with a listed code."
+    verb = command["verb"].lstrip("/").lower()
+    target = command["target"].strip()
+    code = MATCH_CODE.fullmatch(target)
+    if verb in {"unfollow", "unsubscribe"}:
+        if not code:
+            return "Use /follows to find a code, then say “unfollow #42” with that code."
+        changed = Alerts(cfg["alerts_db"]).set_subscription(
+            "openligadb", code[1], destination, enabled=False)
+        return "Subscription removed." if changed else "No subscription change."
+
+    # Legacy numeric synthetic rehearsal does not need a monitored round.
+    fixture_only = cfg.get("synthetic_demo") is True and not cfg.get("bundesliga_cache")
+    options = _openligadb_follow_options(cfg, now) if not fixture_only else None
+    if code and (fixture_only or any(row[0] == code[1] for row in options or ())):
+        changed = Alerts(cfg["alerts_db"]).set_subscription("openligadb", code[1], destination)
+        return ("Subscription saved for the local outbox pilot. WhatsApp alert delivery is not enabled."
+                if changed else "No subscription change.")
+    if options is None:
+        return "I don’t have a fresh monitored fixture snapshot. No subscription changed."
+    if code:
+        return "That code is not an upcoming match in the configured feed. No subscription changed."
+    names = re.split(r"\s+vs\.?\s+", target, maxsplit=1, flags=re.I)
+    exact = [row for row in options if (
+        (len(names) == 1 and names[0].casefold() in (row[2].casefold(), row[3].casefold()))
+        or (len(names) == 2 and (names[0].casefold(), names[1].casefold())
+            == (row[2].casefold(), row[3].casefold()))
+    )]
+    if not exact:
+        return "No exact upcoming match found in the configured feed. Ask for Bundesliga fixtures to see codes."
+    zone = ZoneInfo(cfg.get("timezone", "Africa/Lagos"))
+    lines = ["Choose a match code. No subscription changed:"]
+    for match_id, at, home, away in exact[:6]:
+        lines.append(f"#{match_id} · {home} vs {away} · {at.astimezone(zone):%d %b %H:%M %Z}")
+    lines.append("Then say “follow #42” with the correct code. WhatsApp delivery is not enabled.")
+    lines.append("Source snapshot: https://www.openligadb.de/ · ODbL 1.0")
+    return "\n".join(lines)
+
+
 def response(event, cfg, now=None):
     now = now or datetime.now(timezone.utc)
     if not isinstance(event, dict):
@@ -431,23 +531,12 @@ def response(event, cfg, now=None):
                 "Try “Who dey play today?” or “Show results on 2025-08-16.”\n"
                 "Try /table for a snapshot table or /form Arsenal for recent results.\n"
                 "Reply to a dated score with /factcheck to check it against the source.\n"
+                "Say “follow Bayern München” to find match codes, or use /follows.\n"
                 "Coverage depends on the configured football feed.")
     if re.fullmatch(r"/?bundesliga(?: fixtures| scores)?", raw, re.I):
         return bundesliga(cfg, now)
-    if subscription := re.fullmatch(r"/(subscribe|unsubscribe) ([0-9]{1,16})", raw, re.I):
-        from alerts import Alerts, Destination
-        if not cfg.get("alerts_db") or event.get("platform") != "whatsapp":
-            return "The subscription pilot is not configured for this chat."
-        group = scope == "group"
-        # Operator-configured group delegation is not inferred from message text.
-        if group and event.get("actor_id") not in cfg.get("alert_admins", {}).get(event.get("conversation_id"), []):
-            return "Only a configured group administrator can change subscriptions."
-        changed = Alerts(cfg["alerts_db"]).set_subscription(
-            "openligadb", subscription[2], Destination("whatsapp", event["conversation_id"],
-            group=group, admin=group), enabled=subscription[1].lower() == "subscribe")
-        if changed and subscription[1].lower() == "subscribe":
-            return "Subscription saved for the local outbox pilot. WhatsApp alert delivery is not enabled."
-        return "Subscription removed." if changed else "No subscription change."
+    if subscription := MATCH_FOLLOW.fullmatch(raw):
+        return _chat_follow(subscription, event, cfg, now)
     if watching := re.fullmatch(r"/?watch ([A-Za-z0-9_-]{1,80})(?: ([A-Z]{2}))?", raw, re.I):
         from gitball_presentation import ViewingRegistry
         if cfg.get("viewing_registry"):

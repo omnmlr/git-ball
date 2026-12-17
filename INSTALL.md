@@ -27,11 +27,11 @@ When your client accepts a JSON argument array, put the source label in a single
 | --- | --- |
 | Codex | [MCP configuration](https://learn.chatgpt.com/docs/extend/mcp). Use `codex mcp add gitball -- python3 ...` or the local STDIO form. |
 | Claude Code | [MCP setup](https://code.claude.com/docs/en/mcp). Use `claude mcp add --transport stdio gitball -- python3 ...`. |
-| OpenCode | [MCP servers](https://opencode.ai/docs/mcp-servers/). Use `type: local` with the command and arguments as one array. |
+| OpenCode | [MCP servers](https://opencode.ai/docs/mcp-servers/). In OpenCode v2.5.1, place the entry under `mcp.servers.gitball`, set `type: local` and `protocol: legacy`, and put the command and arguments in one array. |
 | Gemini CLI | [MCP server setup](https://geminicli.com/docs/tools/mcp-server/). Use the `mcpServers` mapping with `command` and `args`. |
 | Google Antigravity IDE | [MCP settings](https://antigravity.google/docs/ide/mcp). Use **MCP Store → Manage MCP Servers → View raw config**, then add a local STDIO entry. |
 
-Ask: “Use GitBall's `find_results` for August 15, 2025. Show the result and source.” Check that the host actually invoked the tool and that the returned record matches the historical result above. `find_fixtures` and `find_results` cover the configured snapshot only; they report pagination, timezone, source and whether the file is synthetic. A past kickoff without a score stays unconfirmed. Both tools were exercised in subprocess tests, and an MCP SDK client verified a real historical result. The named clients in this table are configuration routes, not an assertion that all have been exercised end-to-end.
+Ask: “Use GitBall's `find_results` for August 15, 2025. Show the result and source.” Check that the host actually invoked the tool and that the returned record matches the historical result above. `find_fixtures` and `find_results` cover the configured snapshot only; they report pagination, timezone, source and whether the file is synthetic. A past kickoff without a score stays unconfirmed. Both tools were exercised in subprocess tests, and an MCP SDK client verified a real historical result. OpenCode v2.5.1 also reported GitBall connected with the local configuration above. This checks native discovery, not host model inference. The other clients in the table are documented setup routes, not end-to-end qualifications.
 
 ## Hosted chat apps: endpoint not available yet
 

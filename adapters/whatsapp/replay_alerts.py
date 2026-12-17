@@ -31,7 +31,8 @@ def dispatch(outbox, sink_path, allow, now, *, limit=10, crash_after_send=False)
                                allowed_chats=tuple(sorted(allow)))
             if row is None:
                 break
-            label = {"correction": "Score correction", "score_update": "Score update"}[row["kind"]]
+            label = {"correction": "Score correction", "score_update": "Score update",
+                     "fulltime": "Full time"}[row["kind"]]
             message = f'{label}: {row["home"]}–{row["away"]}'
             # A persistent fake transport can deduplicate by notice id. This is not a
             # claim about Baileys or a production transport's ambiguous send semantics.

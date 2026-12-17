@@ -77,7 +77,12 @@ python3 -m unittest discover -s tests -p 'test_whatsapp_alert_replay.py' -v
 It covers silent handling of unaddressed group commands, administrator opt-in,
 one watched match shared across subscriptions, duplicate observations, a
 score correction, stale notice expiry, cross-transport isolation and a crash
-after delivery but before acknowledgment. Use a fresh private fixture directory
+after delivery but before acknowledgment. It also runs the real round poller with
+injected responses: a name lookup against its persisted cache is read-only, a
+configured group admin confirms the displayed match code, and a later verified
+final is queued and survives a simulated interruption between sink receipt and
+acknowledgment. Only the explicitly allowlisted synthetic group is replayed.
+Use a fresh private fixture directory
 for both databases. If preparing your own synthetic outbox, invoke:
 
 ```sh

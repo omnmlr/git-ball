@@ -35,10 +35,11 @@ reports six duplicates from durable state.
   the correct side by one. Phase changes cannot introduce unreported goals.
   A late correction after fulltime preserves the match's phase. Duplicate
   corrections do not produce new state changes.
-- This slice supports the basic two-half match lifecycle and overturned goals.
-  It intentionally rejects partial timelines, merged-provider streams,
-  shootouts, extra time, reversals of overturns, and other unimplemented
-  event types. There is no per-user fan-out or personal data.
+- This slice supports the basic two-half match lifecycle, overturned goals,
+  and the explicitly reported statuses below. It intentionally rejects
+  partial timelines, merged-provider streams, shootouts, extra time,
+  reversals of overturns, and other unimplemented event types. There is
+  no per-user fan-out or personal data.
 
 Use one local, operator-owned SQLite file and keep provider payloads and logs
 within your data-use agreement. Do not turn this CLI into an unauthenticated
@@ -46,6 +47,27 @@ network endpoint. Integrating the event ledger with alert delivery needs an
 atomic outbox bridge or an explicitly idempotent projection and crash tests.
 Do not run a second independent database write and call that end-to-end
 exact-once delivery.
+
+## Explicit cards and interrupted matches
+
+[This synthetic fixture](../examples/match-events-status-demo.json) shows a
+postponement, reschedule, actual kickoff, goal, red card, and abandonment.
+Replay it with `match_events.py` and a fresh local DB as shown above.
+
+- A postponed unstarted match keeps a 0–0 score and cannot directly become
+  started. A reschedule requires the source's `scheduled_kickoff` with an
+  explicit offset, after the decision time. Its status is `scheduled`;
+  it cannot become live from the clock alone. A provider must still supply
+  an actual kickoff event.
+- A red card records only the explicitly reported `side` during play or
+  halftime. It changes neither score nor phase. It supplies no player,
+  reason, or inferred second yellow.
+- Abandonment during play or halftime retains the last explicitly recorded
+  score and is not a full-time result. A source can later overturn a known
+  goal without changing the abandoned phase.
+
+These additions are ledger evidence only, not new alert categories or proof
+that any provider supplies these events.
 
 ## Durable offline alert rehearsal
 

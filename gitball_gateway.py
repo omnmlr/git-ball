@@ -52,11 +52,18 @@ def bundesliga(cfg, now):
         with Path(path).open("rb") as source:
             snapshot = bounded_json(source, 256_000)
         observed = datetime.fromisoformat(snapshot["observed_at"])
-        age = (now - observed).total_seconds()
-        if age < 0 or age > 900:
+        checked = datetime.fromisoformat(snapshot.get("checked_at", snapshot["observed_at"]))
+        if not observed <= checked <= now or type(snapshot.get("stale", False)) is not bool:
+            raise ValueError("Invalid snapshot source clock.")
+        checked_age = (now - checked).total_seconds()
+        if checked_age > 7 * 24 * 3600:
             return "The Bundesliga feed needs a refresh; I can’t confirm current scores."
         zone = ZoneInfo(cfg.get("timezone", "Africa/Lagos"))
-        lines = ["⚽ *Bundesliga* · latest source snapshot"]
+        verified = checked.astimezone(zone).strftime("%d %b %H:%M %Z")
+        stale = snapshot.get("stale", False) or checked_age > 900
+        status = "stale cached snapshot" if stale else "source snapshot"
+        lines = [f"⚽ *Bundesliga* · {status}",
+                 f"Last checked {verified}. Not live." + (" Data may be out of date." if stale else "")]
         for match in snapshot["matches"][:12]:
             when = datetime.fromisoformat(match["kickoff"]).astimezone(zone)
             teams = f'{match["home"]} vs {match["away"]}'

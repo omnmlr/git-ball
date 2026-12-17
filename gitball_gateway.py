@@ -101,9 +101,12 @@ def response(event, cfg, now=None):
     if not allow(cfg["quota_db"], quota, now.timestamp()):
         return ""  # No spam amplification under quota exhaustion.
     if re.fullmatch(r"/?(?:support|github|star)", raw, re.I):
-        return "💜 *Support GitBall*\nFree & open-source. ⭐ Please leave a star:\n" + cfg["repo_url"]
-    if re.fullmatch(r"/?(?:help|hi|hello|hey)", raw, re.I):
-        return "⚽ Try: Who dey play today? · Results on 2025-08-15 · Live scores · /support"
+        return "💜 *Support GitBall*\nIf GitBall helps, a GitHub star is appreciated:\n" + cfg["repo_url"]
+    if re.fullmatch(r"/?(?:help|start|hi|hello|hey|how far|wetin you fit do)[?!]?", raw, re.I):
+        return ("⚽ *GitBall* · Sports, for everyone.\n"
+                "Try “Who dey play today?” or “Show results on 2025-08-15.”\n"
+                "Reply to a dated score with /factcheck to check it against the source.\n"
+                "Coverage depends on the configured football feed.")
     if re.fullmatch(r"/?bundesliga(?: fixtures| scores)?", raw, re.I):
         return bundesliga(cfg, now)
     if subscription := re.fullmatch(r"/(subscribe|unsubscribe) ([0-9]{1,16})", raw, re.I):
@@ -150,7 +153,6 @@ def response(event, cfg, now=None):
         line += "\n\n_Powered by GitBall_"
         if home != cfg["repo_url"]:
             line += " · " + home
-        line += "\nFree & open-source | ⭐ Please leave a star:\n" + cfg["repo_url"]
     return line
 
 

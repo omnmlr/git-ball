@@ -15,6 +15,14 @@ Once separately authorized and linked, the WhatsApp pilot can accept
 Only teams unambiguously identified in the configured football snapshot
 can be saved. Users need no separate GitBall account.
 
+To restore a copy in a verified private chat with no saved favorite teams,
+send `/favorites restore ` followed by the JSON from `/favorites export`.
+All teams must match distinct names in the destination’s current snapshot;
+unsupported or ambiguous lists leave the destination unchanged. The restore
+never overwrites existing favorites, changes AI settings, links accounts or
+imports identifiers or subscriptions. The copied list is chat text, so do
+not paste it into a group or include credentials or other personal data.
+
 Ask in the same private chat with `/myfixtures` for today's favorites
 or `/myfixtures 2025-08-16` for a specific date. The digest uses the
 configured viewer time zone; rows with no kickoff use their source date.

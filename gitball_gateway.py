@@ -462,6 +462,9 @@ def _chat_follow(command, event, cfg, now):
     target = command["target"].strip()
     code = MATCH_CODE.fullmatch(target)
     if verb in {"unfollow", "unsubscribe"}:
+        # Prior versions accepted zero and leading zeroes. Remove the exact
+        # stored legacy key without allowing it as a new subscription.
+        code = re.fullmatch(r"#?([0-9]{1,16})", target, re.ASCII)
         if not code:
             return "Use /follows to find a code, then say “unfollow #42” with that code."
         changed = Alerts(cfg["alerts_db"]).set_subscription(

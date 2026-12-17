@@ -92,6 +92,29 @@ class PrivateFavorites(unittest.TestCase):
         with sqlite3.connect(self.store) as db:
             self.assertEqual(0, db.execute("SELECT COUNT(*) FROM preferences").fetchone()[0])
 
+    def test_restore_is_explicit_private_validated_and_never_overwrites(self):
+        self.assertIn("Saved Arsenal", self.invoke("/favorites Arsenal"))
+        self.assertIn("Saved Everton", self.invoke("/favorites Everton"))
+        raw = self.invoke("/favorites export").strip()
+        command = "/favorites restore " + raw
+        self.assertIn("favorites are empty", self.invoke(command))
+        self.assertIn("private message", self.invoke(command, scope="group"))
+        self.assertIn("verified private", self.invoke(command, actor_id=OTHER))
+        self.assertIn("Cleared", self.invoke("/favorites delete"))
+        for payload in ('{"favorite_teams":["Arsenal","not-a-football-team"]}',
+                        '{"favorite_teams":["Arsenal"],"favorite_teams":["Everton"]}',
+                        '{"favorite_teams":["Arsenal","arsenal"]}',
+                        '{"favorite_teams":["Arsenal"],"key":"not-a-real-secret"}',
+                        '{"favorite_teams":{}}'):
+            result = self.invoke("/favorites restore " + payload)
+            self.assertIn("No teams restored", result)
+            self.assertNotIn("not-a-real-secret", result)
+        self.assertEqual({"favorite_teams": []}, json.loads(self.invoke("/favorites export")))
+        self.assertIn("Restored 2", self.invoke(command))
+        self.assertEqual({"favorite_teams": ["Arsenal", "Everton"]},
+                         json.loads(self.invoke("/favorites export")))
+        self.assertEqual({"favorite_teams": []}, json.loads(self.invoke("/favorites export", actor=OTHER)))
+
     def test_unsafe_config_fails_closed_without_affecting_sports(self):
         self.private.chmod(0o644)
         self.assertIn("unavailable", self.invoke("/favorites Arsenal"))

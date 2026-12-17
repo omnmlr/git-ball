@@ -59,6 +59,27 @@ class TestGitBallMcp(unittest.TestCase):
         self.assertEqual(data["next_offset"], 1)
         self.assertEqual(values[3]["result"]["structuredContent"]["items"][0]["score"], [0, 1])
 
+    def test_read_only_mcp_app_resource_and_text_fallback(self):
+        replies = self.responses(*INIT, rpc(2, "tools/list"), rpc(3, "resources/list"),
+                                 rpc(4, "resources/read", {"uri": "ui://gitball/recorded-results-v1.html"}),
+                                 rpc(5, "resources/read", {"uri": "ui://gitball/not-a-resource"}))
+        result_tool = next(entry for entry in replies[1]["result"]["tools"] if entry["name"] == "find_results")
+        listed = replies[2]["result"]["resources"]
+        resource = replies[3]["result"]["contents"][0]
+        self.assertEqual([r["uri"] for r in listed], [result_tool["_meta"]["ui"]["resourceUri"]])
+        self.assertEqual(resource["uri"], listed[0]["uri"])
+        self.assertEqual(resource["mimeType"], "text/html;profile=mcp-app")
+        self.assertEqual(resource["_meta"]["ui"]["csp"]["connectDomains"], [])
+        self.assertIn("ui/notifications/tool-result", resource["text"])
+        self.assertIn("textContent", resource["text"])
+        self.assertNotIn("<script src=", resource["text"])
+        self.assertEqual(replies[4]["error"]["code"], -32602)
+        legacy = self.responses(rpc(1, "initialize", {"protocolVersion": "2024-11-05"}), INIT[1],
+                                tool(2, "find_results", {"date_from": "2025-08-17", "date_to": "2025-08-17"}))
+        result = legacy[1]["result"]
+        self.assertNotIn("structuredContent", result)
+        self.assertEqual(json.loads(result["content"][0]["text"])["items"][0]["score"], [0, 1])
+
     def test_unconfirmed_fixture_not_live_and_team_filter_is_exact(self):
         values = self.responses(*INIT,
              tool(2, "find_fixtures", {"date_from": "2025-08-16", "date_to": "2025-08-16", "team": "Arsenal"}),

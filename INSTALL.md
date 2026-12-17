@@ -42,6 +42,28 @@ Analytics use the source's calendar date. The server checks the time at each inv
 
 For a same-machine client that only supports HTTP, see the [private loopback pilot](docs/PRIVATE-MCP-HTTP.md).
 
+### Optional results card
+
+A compatible MCP Apps host can render `find_results` as a read-only match card
+with Previous/Next controls. The same tool still returns plain JSON text when
+a host doesn't render the card. The card makes no direct network requests;
+only the originating MCP host can retrieve the requested next results page.
+
+An optional local browser rehearsal uses the official MCP JavaScript SDK
+(verified with 1.32.2), Node.js 22+ and a headless Chromium executable. It starts
+a local-only test host, embeds the card in a sandboxed iframe and exercises real
+SDK tool calls with the **synthetic** example. Set both environment variables
+to installed tool paths and run from the repository root:
+
+```sh
+GITBALL_TEST_MCP_SDK=/path/to/node_modules/@modelcontextprotocol/sdk \
+GITBALL_HEADLESS_CHROMIUM=/path/to/chromium \
+node scripts/check-mcp-app.mjs
+```
+
+This fixture checks 320px/390px and both themes; it is not a test inside the
+ChatGPT, Claude, Grok or Gemini apps.
+
 ## Hosted chat apps: endpoint not available yet
 
 Do not paste the GitHub URL into connector settings: it is a repository, not an MCP endpoint. These are starting points for checking your account once a trusted operator supplies a verified public HTTPS URL:

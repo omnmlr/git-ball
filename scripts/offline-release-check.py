@@ -24,8 +24,8 @@ def main():
     require(node, "Install Node.js for the offline WhatsApp preflight.")
     previous_mask = os.umask(0o077)
     with TemporaryDirectory(prefix="gitball-offline-") as directory:
-        work = Path(directory)
-        env = {"PATH": os.environ.get("PATH", os.defpath), "HOME": directory,
+        work = Path(directory).resolve()
+        env = {"PATH": os.environ.get("PATH", os.defpath), "HOME": str(work),
                "PYTHONUTF8": "1", "PYTHONDONTWRITEBYTECODE": "1", "TZ": "UTC",
                # A synthetic string used only by the local CLI gate, never sent or printed.
                "GITBALL_QUOTA_KEY": "gitball-test-only-not-a-real-credential"}
@@ -46,7 +46,7 @@ def main():
         config.write_text(json.dumps(cfg))
         msg = {"scope": "group", "addressed": False, "text": "/table",
                "conversation_id": "synthetic-chat", "actor_id": "synthetic-person"}
-        message = lambda: run("clipboard-free gateway", PY, "gitball_gateway.py",
+        message = lambda: run("shared gateway", PY, "gitball_gateway.py",
                               "--config", str(config), stdin=json.dumps(msg))
         require(not message(), "A group not addressing GitBall received a reply.")
         msg.update(addressed=True)

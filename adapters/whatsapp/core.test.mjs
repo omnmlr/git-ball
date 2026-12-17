@@ -1,6 +1,6 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
-import {route,reconnectable,runGateway,remember,boundedPilotSend,PilotSendDeadline} from './core.mjs';
+import {route,reconnectable,runGateway,remember,boundedPilotSend,PilotSendDeadline,confirmedPilotClose} from './core.mjs';
 
 import {execFileSync} from 'node:child_process';
 import {existsSync, mkdtempSync, mkdirSync, realpathSync, rmSync, symlinkSync, writeFileSync} from 'node:fs';
@@ -120,4 +120,29 @@ test('operator CLI checks a preflight without creating a session or loading Bail
   } finally {
     rmSync(state,{recursive:true,force:true});
   }
+});
+
+test('an early duplicate end promise cannot confirm shutdown before both socket states', async () => {
+  let status='closing', attempts=0, settled=false;
+  const ws={isClosed:false};
+  const sock={
+    ws, getStatus:()=>status,
+    end:async()=> { attempts++; }, // already in upstream asynchronous destruction
+  };
+  const closing=confirmedPilotClose(sock,{timeout:400,poll:5}).then(ok=>{ settled=true; return ok; });
+  await new Promise(resolve => setTimeout(resolve,20));
+  assert.equal(attempts,1);
+  assert.equal(settled,false);
+  status='destroyed';
+  await new Promise(resolve => setTimeout(resolve,20));
+  assert.equal(settled,false);
+  ws.isClosed=true;
+  assert.equal(await closing,true);
+});
+
+test('unknown socket shutdown waits are bounded and never reported as confirmed', async () => {
+  const stuck={end:async()=>{},getStatus:()=> 'closing',ws:{isClosed:true}};
+  assert.equal(await confirmedPilotClose(stuck,{timeout:20,poll:5}),false);
+  const rejected={end:async()=>{throw Error('close rejected');},getStatus:()=> 'destroyed',ws:{isClosed:true}};
+  assert.equal(await confirmedPilotClose(rejected,{timeout:20,poll:5}),false);
 });

@@ -1,7 +1,7 @@
 # Sports engine only. WhatsApp pairing remains a private, separate host operation.
 FROM python:3.12-slim
 WORKDIR /app
-COPY gitball.py gitball_gateway.py gitball_ai.py gitball_presentation.py alerts.py live_feed.py sports_poll.py football_data.py ./
+COPY gitball.py gitball_gateway.py gitball_ai.py gitball_presentation.py alerts.py live_feed.py sports_poll.py football_data.py football_analytics.py ./
 COPY examples/ examples/
 USER 65534:65534
 ENTRYPOINT ["python3", "gitball.py"]

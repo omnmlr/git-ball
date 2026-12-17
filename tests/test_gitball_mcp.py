@@ -1,5 +1,9 @@
 """Exercise the actual stdio process; no network or MCP dependency."""
+from datetime import datetime, timezone
 from pathlib import Path
+from zoneinfo import ZoneInfo
+
+from gitball_mcp import Snapshot
 import subprocess
 import json
 import unittest
@@ -43,7 +47,7 @@ class TestGitBallMcp(unittest.TestCase):
         self.assertEqual([x["id"] for x in values], [1, 2, 3, 4, "ping"])
         self.assertEqual(values[0]["result"]["serverInfo"]["name"], "GitBall")
         tools = values[1]["result"]["tools"]
-        self.assertEqual({x["name"] for x in tools}, {"find_fixtures", "find_results"})
+        self.assertEqual({x["name"] for x in tools}, {"find_fixtures", "find_results", "compute_standings", "report_team_form"})
         self.assertTrue(all(x["annotations"]["readOnlyHint"] for x in tools))
         result = values[2]["result"]
         data = result["structuredContent"]
@@ -63,6 +67,59 @@ class TestGitBallMcp(unittest.TestCase):
         self.assertEqual(result["status"], "past_kickoff_unconfirmed")
         self.assertTrue(result["kickoff"].endswith("+01:00"))
         self.assertEqual(values[2]["result"]["structuredContent"]["total"], 0)
+
+    def test_analytics_wired_to_shared_module(self):
+        messages = self.responses(*INIT,
+            tool(2, "compute_standings", {"through": "2025-08-17", "limit": 1}),
+            tool(3, "report_team_form", {"through": "2025-08-17", "team": "Arsenal",
+                                         "opponent": "Manchester United"}))
+        table, form = (row["result"]["structuredContent"] for row in messages[1:])
+        self.assertEqual(table["kind"], "derived_snapshot_table")
+        self.assertEqual(table["table"][0]["team"], "Arsenal")
+        self.assertEqual(table["table"][0]["points"], 3)
+        self.assertEqual(table["next_offset"], 1)
+        self.assertEqual(form["kind"], "head_to_head")
+        self.assertEqual(form["sample_away"]["won"], 1)
+        self.assertEqual(form["sample_home"]["played"], 0)
+        self.assertFalse(form["live"])
+        self.assertTrue(form["synthetic"])
+
+    def test_analytics_uses_source_date_and_replay_bound(self):
+        interim = run(*INIT, tool(2, "compute_standings", {"through": "2025-08-17"}),
+                      extra=("--as-of", "2025-08-16T18:00:00+01:00", "--timezone", "Pacific/Auckland"))
+        frames = [json.loads(line) for line in interim.stdout.splitlines()]
+        data = frames[-1]["result"]["structuredContent"]
+        self.assertEqual(data["requested_through"], "2025-08-17")
+        self.assertEqual(data["through_source_date"], "2025-08-16")
+        self.assertEqual(data["counted_results"], 1)
+
+    def test_current_clock_advances_for_existing_snapshot(self):
+        times = iter([datetime(2025, 8, 16, 17, 59, tzinfo=timezone.utc),
+                      datetime(2025, 8, 16, 18, 1, tzinfo=timezone.utc)])
+        zone = ZoneInfo("Europe/London")
+        doc = json.loads((ROOT / "examples/synthetic.json").read_text())
+        snapshot = Snapshot(doc, "Synthetic", zone, zone, None, True, None, "Test",
+                            now=lambda: next(times))
+        params = {"date_from": "2025-08-16", "date_to": "2025-08-16", "team": "Arsenal"}
+        before, after = (snapshot.query("find_fixtures", params) for _ in range(2))
+        self.assertEqual(before["items"][0]["status"], "scheduled_snapshot")
+        self.assertEqual(after["items"][0]["status"], "past_kickoff_unconfirmed")
+        self.assertEqual(before["clock"], "current")
+        self.assertLess(before["as_of"], after["as_of"])
+
+    def test_source_conflicts_excluded_without_breaking_unrelated_fixture_lookup(self):
+        zone = ZoneInfo("Europe/London")
+        doc = json.loads((ROOT / "examples/synthetic.json").read_text())
+        doc["matches"].append({**doc["matches"][1], "score": [6, 0]})
+        snapshot = Snapshot(doc, "Synthetic", zone, zone, datetime(2025, 8, 18, tzinfo=zone),
+                            True, None, "Test")
+        result = snapshot.query("find_results", {"date_from": "2025-08-16", "date_to": "2025-08-17"})
+        table = snapshot.query("compute_standings", {"through": "2025-08-17"})
+        self.assertEqual(result["conflicting_fixtures_excluded"], 1)
+        self.assertEqual(result["items"][0]["score"], (0, 0))
+        self.assertEqual(result["total"], 1)
+        self.assertEqual(table["conflicting_fixtures_excluded"], 1)
+        self.assertEqual(table["counted_results"], 1)
 
     def test_error_and_closed_surface(self):
         values = self.responses(b"[not-json]\n", rpc(0, "tools/list"), *INIT,

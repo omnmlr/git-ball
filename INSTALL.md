@@ -33,6 +33,13 @@ When your client accepts a JSON argument array, put the source label in a single
 
 Ask: “Use GitBall's `find_results` for August 15, 2025. Show the result and source.” Check that the host actually invoked the tool and that the returned record matches the historical result above. `find_fixtures` and `find_results` cover the configured snapshot only; they report pagination, timezone, source and whether the file is synthetic. A past kickoff without a score stays unconfirmed. Both tools were exercised in subprocess tests, and an MCP SDK client verified a real historical result. OpenCode v2.5.1 also reported GitBall connected with the local configuration above. This checks native discovery, not host model inference. The other clients in the table are documented setup routes, not end-to-end qualifications.
 
+### Explore a season
+
+- “Compute the Premier League table through May 24, 2026.” Use `compute_standings`. On the above season file the derived table has 20 clubs and counts 380 results. Deductions and league-specific tie-breaks are not represented; it is not an official table.
+- “Compare Liverpool FC and AFC Bournemouth head-to-head in this season.” Use `report_team_form` with both full team names and a through date; omit the opponent for recent form, and the result separates home and away samples.
+
+Analytics use the source's calendar date. The server checks the time at each invocation unless `--as-of` pins a replay, but it never updates the operator's snapshot or implies live coverage. Start it again after updating the input file. `--competition` may supply a more specific competition or season label.
+
 ## Hosted chat apps: endpoint not available yet
 
 Do not paste the GitHub URL into connector settings: it is a repository, not an MCP endpoint. These are starting points for checking your account once a trusted operator supplies a verified public HTTPS URL:

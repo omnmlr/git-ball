@@ -84,6 +84,23 @@ and revoke the key at the provider if appropriate. This does not undo a
 request already in progress. Missing, invalid or revoked keys do not
 cause fallback to any other model/key. There is no persistent key cache.
 
+## Check configuration without contacting a model
+
+From the GitBall checkout, using a local file with **references only**:
+
+```sh
+python3 -m gitball_ai_preflight < /private/gitball-ai.json
+```
+
+Use `{}` for the Sports Only default. The command accepts one UTF-8 JSON
+object (up to 4 KiB), reports its allowed mode and provider, and lists
+checks still required at runtime. It never reads credential files or the
+credential environment, probes Ollama or OpenRouter, creates account or
+quota state, enables a mode in the service, or prints model or credential
+reference names. Exit 0 verifies the configuration format and policy only;
+exit 2 means invalid input. A valid config does not confirm authentication,
+offline isolation, inference availability, quota, or permission to send data.
+
 ## Integrate and verify
 
 Use answer_local with the existing deterministic callback and a shared

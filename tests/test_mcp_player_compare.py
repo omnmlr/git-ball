@@ -2,6 +2,7 @@
 from datetime import timezone
 from pathlib import Path
 import json
+import os
 import subprocess
 import sys
 import tempfile
@@ -68,6 +69,29 @@ class TestPlayerCompareMcp(unittest.TestCase):
             with self.subTest(args=args):
                 self.assertTrue(call(s, args)["result"]["isError"])
         reader.compare.assert_not_called()
+
+    def test_unrelated_analytics_package_does_not_shadow_gitball(self):
+        with tempfile.TemporaryDirectory() as name:
+            foreign = Path(name) / "analytics"
+            foreign.mkdir()
+            (foreign / "__init__.py").write_text(
+                'raise RuntimeError("Unrelated analytics package loaded")\n', encoding="utf-8")
+            invalid = Path(name) / "invalid.json"
+            invalid.write_text('{"schema":"wrong"}', encoding="utf-8")
+            env = {**os.environ, "PYTHONPATH": name}
+            for entry in ("gitball_mcp.py", "gitball_mcp_http.py"):
+                runner = [sys.executable, str(ROOT / entry)]
+                with self.subTest(entry=entry):
+                    help_result = subprocess.run(runner + ["--help"], cwd=name, env=env,
+                                                 capture_output=True, timeout=5)
+                    self.assertEqual(help_result.returncode, 0, help_result.stderr)
+                    self.assertIn(b"--player-rollup", help_result.stdout)
+                    configured = subprocess.run(runner + ["--data", str(ROOT / "examples/synthetic.json"),
+                        "--source", "Synthetic", "--player-rollup", str(invalid)], cwd=name, env=env,
+                        input=b"", capture_output=True, timeout=5)
+                    self.assertEqual(configured.returncode, 2, configured.stderr)
+                    self.assertIn(b"optional historical player rollup", configured.stderr)
+                    self.assertNotIn(b"Unrelated analytics package", configured.stderr)
 
     def test_invalid_config_fails_closed_on_both_entry_points(self):
         with tempfile.TemporaryDirectory() as name:

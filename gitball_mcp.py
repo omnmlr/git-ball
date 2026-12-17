@@ -7,7 +7,6 @@ from pathlib import Path
 import sys
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
-from analytics.player_rollup import load_rollup
 from football_analytics import season_table, team_report
 from gitball import ALIASES, WORD, load_matches
 
@@ -297,6 +296,8 @@ def snapshot_from_args(parser, args):
         try:
             if not args.player_rollup.is_absolute() or not args.player_rollup.is_file():
                 raise ValueError("A local absolute file path is required.")
+            from analytics.player_rollup import load_rollup
+
             rollup = load_rollup(args.player_rollup)
         except (OSError, KeyError, TypeError, ValueError, OverflowError, RecursionError):
             parser.exit(2, "Could not validate the optional historical player rollup. Check the local index.\n")

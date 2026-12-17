@@ -20,6 +20,7 @@ class ResultCardTests(unittest.TestCase):
                     [sys.executable, "-m", "graphics.archive_result", "--data", str(path),
                      "--source", "Operator archive", "--competition", "Example league", "--synthetic",
                      "--as-of", "2024-08-17T12:00:00+00:00", "--date", "2024-08-16",
+                     "--source-zone", "UTC", "--timezone", "Africa/Lagos",
                      "--home", "home fc", "--away", "Away FC", *args],
                     cwd=root, text=True, capture_output=True, check=False,
                 )
@@ -34,11 +35,14 @@ class ResultCardTests(unittest.TestCase):
             self.assertEqual(fallback.returncode, 0, fallback.stderr)
             self.assertIn("Home FC 1–0 Away FC (recorded FT)", fallback.stdout)
             self.assertIn("Source: Operator archive · Synthetic demo data · Not live", fallback.stdout)
+            previous = {**match, "date": "2024-08-15", "time": "23:45"}
+            self.assertEqual(run(records=[previous]).returncode, 0)
             for rejected in (
                 run("--home", "Away FC", "--away", "Home FC"),
                 run("--date", "2024-08-17"),
                 run(records=[{**match, "score": None}]),
                 run(records=[match, {**match, "score": {"ft": [0, 0]}}]),
+                run(records=[match, previous, {**previous, "score": {"ft": [0, 0]}}]),
             ):
                 self.assertEqual(rejected.returncode, 2, rejected.stderr)
                 self.assertFalse(rejected.stdout)

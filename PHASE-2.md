@@ -16,10 +16,9 @@
 python3 -m unittest discover -s tests -v
 node --test adapters/whatsapp/core.test.mjs
 python3 analytics/gateway_latency.py
-python3 sports_poll.py --cache /tmp/gitball-bundesliga.json
 ```
 
-Set `bundesliga_cache` to the absolute path of that file in a private copy of `examples/gateway.json`. Then ask `/bundesliga`. Schedule at most once per minute in a single operator-owned polling process; a failed fetch must not refresh the cache's timestamp. A historical source is not a fallback for live claims.
+Use the [central OpenLigaDB matchday poller](research/OPENLIGADB-POLLING.md) for online snapshots. Configure the resulting cache in the gateway, then ask /bundesliga. Historical results are not live evidence.
 
 The gateway is a trusted local subprocess, not a web endpoint: only authenticated adapters may supply chat/sender context. For real chats remove `synthetic_demo`, use absolute data and database paths outside the checkout, and set a local random `GITBALL_QUOTA_KEY` of at least 32 bytes. The rate-limit database holds pseudonymous counters, not message bodies. Optional alert state holds authorized destination identifiers; keep it private. If enabling local group subscriptions, set `alert_admins` per group only after verifying delegated owners out of band; the adapter does not yet fetch platform admin roles. Do not promise delivery while only the alert outbox is configured.
 

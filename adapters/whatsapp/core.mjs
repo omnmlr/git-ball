@@ -31,17 +31,28 @@ export function route(raw, {allow, you, normalize, sent, now = Date.now() / 1000
   }};
 }
 
-export function runGateway({script, config, payload, cwd, python='python3', timeout=8000}) {
+export function runGateway({script, config, payload, cwd, python='python3', timeout=8000, signal}) {
   return new Promise((resolve, reject) => {
+    if (signal?.aborted) { reject(signal.reason); return; }
     const proc = spawn(python, [script, '--config', config], {cwd, shell:false, stdio:['pipe','pipe','ignore']});
     const chunks = [];
     let bytes = 0;
-    const fail = () => {
+    const cleanup = () => {
       clearTimeout(timer);
+      signal?.removeEventListener('abort', abort);
+    };
+    const abort = () => {
+      cleanup();
+      proc.kill('SIGKILL');
+      reject(signal.reason);
+    };
+    const fail = () => {
+      cleanup();
       proc.kill('SIGKILL');
       reject(new Error('Gateway unavailable'));
     };
     const timer = setTimeout(fail, timeout);
+    signal?.addEventListener('abort', abort, {once:true});
     proc.stdout.on('data', chunk => {
       bytes += chunk.length;
       if (bytes > 16000) fail();
@@ -50,7 +61,7 @@ export function runGateway({script, config, payload, cwd, python='python3', time
     proc.once('error', fail);
     proc.stdin.on('error', fail);
     proc.once('close', code => {
-      clearTimeout(timer);
+      cleanup();
       if (code === 0 && bytes <= 16000) resolve(Buffer.concat(chunks).toString('utf8').trim());
       else reject(new Error('Gateway unavailable'));
     });
@@ -66,4 +77,31 @@ export function reconnectable(code, reason) {
 export function remember(map, key, value, max = 1000) {
   map.set(key, value);
   if (map.size > max) map.delete(map.keys().next().value);
+}
+
+export class PilotSendDeadline extends Error {
+  constructor() { super('Pilot send timed out without a confirmation.'); }
+}
+
+// This bounds waiting, not the underlying provider operation. Once begun,
+// a send can succeed after a close/deadline; never replay it on that evidence.
+export function boundedPilotSend(send, {signal, timeout = 8000} = {}) {
+  return new Promise((resolve, reject) => {
+    if (signal?.aborted) { reject(signal.reason); return; }
+    const aborted = () => finish(reject, signal.reason);
+    let pending = true;
+    const finish = (complete, value) => {
+      if (!pending) return;
+      pending = false;
+      clearTimeout(timer);
+      signal?.removeEventListener('abort', aborted);
+      complete(value);
+    };
+    const timer = setTimeout(() => finish(reject, new PilotSendDeadline()), timeout);
+    signal?.addEventListener('abort', aborted, {once:true});
+    Promise.resolve().then(() => {
+      signal?.throwIfAborted();
+      return send();
+    }).then(value => finish(resolve, value), error => finish(reject, error));
+  });
 }

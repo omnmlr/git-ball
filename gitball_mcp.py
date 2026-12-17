@@ -6,6 +6,7 @@ import re
 import sys
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
+from football_analytics import season_table, team_report
 from gitball import ALIASES, WORD, load_matches
 
 
@@ -33,6 +34,15 @@ TOOLS = [
          PART, ["date_from", "date_to"]),
     tool("find_results", "Find recorded full-time football results (not live) in the configured "
          "snapshot. Dates use the configured time zone.", PART, ["date_from", "date_to"]),
+    tool("compute_standings", "Compute a 3/1/0 table from this snapshot through a source-calendar date. "
+         "Not the official league table: no deductions or competition-specific tie-breaks.",
+         {"through": DATE, **PAGE}, ["through"]),
+    tool("report_team_form", "Report recent completed matches for a named team, optionally versus "
+         "one opponent, plus sample totals and home/away splits. Use full names from the snapshot. "
+         "Not a prediction or player comparison.",
+         {"through": DATE, "team": PART["team"], "opponent": PART["team"],
+          "limit": {"type": "integer", "minimum": 1, "maximum": 20, "default": 5}},
+         ["through", "team"]),
 ]
 SCHEMAS = {item["name"]: item["inputSchema"] for item in TOOLS}
 
@@ -54,39 +64,66 @@ def expanded(name):
 
 
 class Snapshot:
-    def __init__(self, doc, source, source_zone, viewer_zone, as_of, synthetic, observed_at):
+    def __init__(self, doc, source, source_zone, viewer_zone, as_of, synthetic, observed_at, competition, now=None):
         rows = doc["matches"]
         if not isinstance(rows, list) or len(rows) > MAX_ROWS:
             raise ValueError("Invalid or oversized matches collection.")
         self.zone = viewer_zone
         self.as_of = as_of
-        self.meta = {"source": source, "observed_at": observed_at, "synthetic": synthetic,
-                     "live": False, "as_of": as_of.isoformat(), "timezone": str(viewer_zone),
+        self.now = now or (lambda: datetime.now(timezone.utc))
+        self.source_zone = source_zone
+        self.meta = {"competition": competition, "source": source, "observed_at": observed_at, "synthetic": synthetic,
+                     "live": False, "timezone": str(viewer_zone),
                      "data_kind": "configured_snapshot", "coverage": "configured file only"}
-        self.matches = []
-        seen = {}
-        for day, kickoff, home, away, score in load_matches(doc, source_zone):
+        self.analytics_rows = tuple(load_matches(doc, source_zone))
+        groups = {}
+        for day, kickoff, home, away, score in self.analytics_rows:
             if not clean(home, 120) or not clean(away, 120) or home.casefold() == away.casefold():
                 raise ValueError("Invalid team in snapshot.")
-            local = kickoff.astimezone(viewer_zone) if kickoff else None
-            date_key = (local.date() if local else day)
-            identity = (day, home, away)
-            if identity in seen:
-                if (kickoff, score) != seen[identity]:
-                    raise ValueError("Conflicting match records in snapshot.")
+            groups.setdefault((day, home, away), set()).add((kickoff, tuple(score) if score is not None else None))
+        self.meta["conflicting_fixtures_excluded"] = 0
+        self.matches = []
+        for (day, home, away), observations in groups.items():
+            kickoffs = {when for when, _ in observations if when is not None}
+            scores = {score for _, score in observations if score is not None}
+            if len(kickoffs) > 1 or len(scores) > 1:
+                self.meta["conflicting_fixtures_excluded"] += 1
                 continue
-            seen[identity] = (kickoff, score)
-            self.matches.append((date_key, local, home, away, score))
+            kickoff = next(iter(kickoffs), None)
+            local = kickoff.astimezone(viewer_zone) if kickoff else None
+            score = next(iter(scores), None)
+            self.matches.append((local.date() if local else day, local, home, away, score))
 
     def query(self, name, args):
         schema = SCHEMAS[name]
         if not isinstance(args, dict) or set(args) - set(schema["properties"]) or set(schema["required"]) - set(args):
             raise ValueError("Tool arguments are missing or unsupported.")
-        offset, limit = args.get("offset", 0), args.get("limit", 10)
+        offset, limit = args.get("offset", 0), args.get("limit", 5 if name == "report_team_form" else 10)
         if type(offset) is not int or not 0 <= offset <= MAX_ROWS or type(limit) is not int or not 1 <= limit <= 20:
             raise ValueError("Offset must be 0–20000; limit must be 1–20.")
-        today = self.as_of.astimezone(self.zone).date()
-        data = dict(self.meta)
+        as_of = self.as_of if self.as_of is not None else self.now()
+        meta = {**self.meta, "as_of": as_of.isoformat(), "clock": "replay" if self.as_of is not None else "current"}
+        if name in ("compute_standings", "report_team_form"):
+            requested = as_date(args["through"])
+            through = min(requested, as_of.astimezone(self.source_zone).date())
+            # Do not count results after the explicitly selected replay clock.
+            matches = ((day, kickoff, home, away, score if not kickoff or kickoff <= as_of else None)
+                       for day, kickoff, home, away, score in self.analytics_rows)
+            evidence = {"source": self.meta["source"], "competition": self.meta["competition"]}
+            if name == "compute_standings":
+                result = season_table(matches, through, **evidence)
+                rows = result["table"]
+                result.update(table=rows[offset:offset + limit], total=len(rows), offset=offset,
+                              limit=limit, next_offset=offset + limit if offset + limit < len(rows) else None)
+            else:
+                if "opponent" in args and not clean(args["opponent"], 120):
+                    raise ValueError("Provide the opponent's full name, or omit opponent.")
+                result = team_report(matches, through, team=args["team"], opponent=args.get("opponent"),
+                                     limit=limit, **evidence)
+            return {**meta, **result, "requested_through": requested.isoformat(),
+                    "source_timezone": str(self.source_zone)}
+        today = as_of.astimezone(self.zone).date()
+        data = meta
         first, last = as_date(args["date_from"]), as_date(args["date_to"])
         if not 0 <= (last - first).days < 31:
             raise ValueError("Choose an ordered range of 1–31 dates.")
@@ -103,11 +140,11 @@ class Snapshot:
 
         def ordering(row):
             day, kickoff, home, away, _ = row
-            return day, kickoff is None, kickoff or self.as_of, home.casefold(), away.casefold(), home, away
+            return day, kickoff is None, kickoff or as_of, home.casefold(), away.casefold(), home, away
         for day, kickoff, home, away, score in sorted(self.matches, key=ordering):
             if not first <= day <= last or (team and team not in (expanded(home), expanded(away))):
                 continue
-            past = kickoff <= self.as_of if kickoff else day <= today
+            past = kickoff <= as_of if kickoff else day <= today
             if name == "find_results" and (score is None or not past):
                 continue
             if name == "find_fixtures" and score is not None:
@@ -199,6 +236,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--data", required=True, help="Read-only OpenFootball-shaped snapshot file.")
     parser.add_argument("--source", required=True, help="Operator-supplied source label, including season.")
+    parser.add_argument("--competition", help="Competition/season label for analytics; defaults to the source label.")
     parser.add_argument("--source-zone", default="Europe/London")
     parser.add_argument("--timezone", default="Africa/Lagos")
     parser.add_argument("--observed-at", help="Operator-supplied source observation timestamp, if known.")
@@ -207,9 +245,11 @@ def main():
     args = parser.parse_args()
     try:
         now = datetime.now(timezone.utc)
-        clock = datetime.fromisoformat(args.as_of.replace("Z", "+00:00")) if args.as_of else now
+        clock = datetime.fromisoformat(args.as_of.replace("Z", "+00:00")) if args.as_of else None
         observed = datetime.fromisoformat(args.observed_at.replace("Z", "+00:00")) if args.observed_at else None
-        if not clean(args.source, 200) or clock.tzinfo is None or (observed and (observed.tzinfo is None or observed > now)):
+        competition = args.competition if args.competition is not None else args.source
+        if (not clean(args.source, 200) or not clean(competition, 200) or (clock is not None and clock.tzinfo is None)
+                or (observed and (observed.tzinfo is None or observed > now))):
             raise ValueError("Invalid source metadata.")
         with open(args.data, "rb") as src:
             raw = src.read(MAX_DATA + 1)
@@ -217,7 +257,7 @@ def main():
             raise ValueError("Input file exceeds size limit.")
         snapshot = Snapshot(json.loads(raw), args.source, ZoneInfo(args.source_zone),
                             ZoneInfo(args.timezone), clock, args.synthetic,
-                            observed.astimezone(timezone.utc).isoformat() if observed else None)
+                            observed.astimezone(timezone.utc).isoformat() if observed else None, competition)
     except (OSError, KeyError, ValueError, TypeError, ZoneInfoNotFoundError, AttributeError, OverflowError, RecursionError):
         parser.exit(2, "Could not open or validate GitBall snapshot/configuration. Check it locally.\n")
     try:

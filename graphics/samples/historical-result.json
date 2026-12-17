@@ -1,0 +1,8 @@
+{
+  "kind": "match",
+  "competition": "English Premier League",
+  "date": "2025-05-25",
+  "data_mode": "historical",
+  "source": "OpenFootball · 2024/25, Matchday 38",
+  "match": {"home": "Tottenham Hotspur", "away": "Brighton & Hove Albion", "score": [1, 4]}
+}

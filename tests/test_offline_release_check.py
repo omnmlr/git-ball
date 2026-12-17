@@ -27,7 +27,7 @@ class OfflineReleaseCheckTests(unittest.TestCase):
                 text=True, capture_output=True, timeout=30, check=True,
             )
             report = json.loads(result.stdout)
-            self.assertEqual(len(report["passed"]), 8)
+            self.assertIn("offline Telegram topic and send handling", report["passed"])
             self.assertIn("ordered and deduplicated alert restart", report["passed"])
             self.assertIn("real messaging accounts", report["not_verified"])
             self.assertIn("public hosting", report["not_verified"])

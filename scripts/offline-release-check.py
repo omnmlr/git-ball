@@ -61,6 +61,11 @@ def main():
         require(discord["data"]["flags"] & 64 and not discord["data"]["allowed_mentions"]["parse"],
                 "The Discord fixture reply was not ephemeral and mention-safe.")
 
+        telegram = json.loads(run("Telegram fixture", PY, "-m", "adapters.telegram.rehearsal"))
+        require(telegram["send_attempts"] == 1 and telegram["topic_preserved"]
+                and telegram["ambiguous_send_retries"] == 0 and not telegram["live_delivery_verified"],
+                "The Telegram fixture did not preserve offline routing or send boundaries.")
+
         private_cfg = cfg | {"synthetic_demo": False, "data": str(ROOT / FIXTURE),
                              "quota_db": str(work / "preflight.sqlite3")}
         config.write_text(json.dumps(private_cfg))
@@ -111,7 +116,7 @@ def main():
     os.umask(previous_mask)
     print(json.dumps({
         "passed": ["synthetic fixture and status", "quiet addressed-only messaging", "snapshot table",
-                   "offline Discord", "offline WhatsApp preflight", "stdio MCP result",
+                   "offline Discord", "offline Telegram topic and send handling", "offline WhatsApp preflight", "stdio MCP result",
                    "fixture SVG", "ordered and deduplicated alert restart"],
         "not_verified": ["live matches", "real messaging accounts", "public hosting", "consumer MCP UI"],
     }))

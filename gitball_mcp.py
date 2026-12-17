@@ -54,7 +54,14 @@ TOOLS = [
           "limit": {"type": "integer", "minimum": 1, "maximum": 20, "default": 5}},
          ["through", "team"]),
 ]
-SCHEMAS = {item["name"]: item["inputSchema"] for item in TOOLS}
+COMPARE_TOOL = tool(
+    "compare_players",
+    "Compare two to four named players or source IDs using the pinned Wyscout men's FIFA World Cup 2018 "
+    "archive. Event-tag counts only, not official or live totals; includes attribution and scope.",
+    {"players": {"type": "array", "minItems": 2, "maxItems": 4, "uniqueItems": True,
+                 "items": {"type": "string", "minLength": 1, "maxLength": 160}}},
+    ["players"],
+)
 
 
 def clean(value, limit):
@@ -74,10 +81,13 @@ def expanded(name):
 
 
 class Snapshot:
-    def __init__(self, doc, source, source_zone, viewer_zone, as_of, synthetic, observed_at, competition, now=None):
+    def __init__(self, doc, source, source_zone, viewer_zone, as_of, synthetic, observed_at, competition, now=None, *, player_rollup=None):
         rows = doc["matches"]
         if not isinstance(rows, list) or len(rows) > MAX_ROWS:
             raise ValueError("Invalid or oversized matches collection.")
+        self.player_rollup = player_rollup
+        self.tools = [*TOOLS, COMPARE_TOOL] if player_rollup is not None else TOOLS
+        self.schemas = {item["name"]: item["inputSchema"] for item in self.tools}
         self.zone = viewer_zone
         self.as_of = as_of
         self.now = now or (lambda: datetime.now(timezone.utc))
@@ -105,9 +115,15 @@ class Snapshot:
             self.matches.append((local.date() if local else day, local, home, away, score))
 
     def query(self, name, args):
-        schema = SCHEMAS[name]
+        schema = self.schemas[name]
         if not isinstance(args, dict) or set(args) - set(schema["properties"]) or set(schema["required"]) - set(args):
             raise ValueError("Tool arguments are missing or unsupported.")
+        if name == "compare_players":
+            selectors = args["players"]
+            if (not isinstance(selectors, list) or not 2 <= len(selectors) <= 4
+                    or not all(clean(item, 160) for item in selectors)):
+                raise ValueError("Choose two to four player names or source IDs.")
+            return {**self.player_rollup.compare(selectors), "live": False}
         offset, limit = args.get("offset", 0), args.get("limit", 5 if name == "report_team_form" else 10)
         if type(offset) is not int or not 0 <= offset <= MAX_ROWS or type(limit) is not int or not 1 <= limit <= 20:
             raise ValueError("Offset must be 0–20000; limit must be 1–20.")
@@ -220,7 +236,7 @@ class ProtocolSession:
         if not self.initialized:
             return reply(request_id, code=-32002, message="Server not initialized")
         if method == "tools/list":
-            return reply(request_id, result={"tools": TOOLS})
+            return reply(request_id, result={"tools": self.snapshot.tools})
         if method == "resources/list":
             return reply(request_id, result={"resources": [{**RESULTS_RESOURCE, "_meta": RESULTS_UI_META}]})
         if method == "resources/read":
@@ -235,7 +251,7 @@ class ProtocolSession:
         if method != "tools/call":
             return reply(request_id, code=-32601, message="Method not found")
         name = params.get("name")
-        if not isinstance(name, str) or name not in SCHEMAS:
+        if not isinstance(name, str) or name not in self.snapshot.schemas:
             return reply(request_id, code=-32602, message="Unknown tool")
         try:
             result = tool_result(self.snapshot.query(name, params.get("arguments", {})), self.protocol)
@@ -269,10 +285,22 @@ def snapshot_arguments(parser):
     parser.add_argument("--timezone", default="Africa/Lagos")
     parser.add_argument("--observed-at", help="Operator-supplied source observation timestamp, if known.")
     parser.add_argument("--as-of", help="UTC-offset ISO date-time for historical replay.")
+    parser.add_argument("--player-rollup", type=Path,
+                        help="Optional absolute path to an operator-built and verified 2018 player index.")
     parser.add_argument("--synthetic", action="store_true", help="Mark demonstration data as synthetic.")
 
 
 def snapshot_from_args(parser, args):
+    rollup = None
+    if args.player_rollup is not None:
+        try:
+            if not args.player_rollup.is_absolute() or not args.player_rollup.is_file():
+                raise ValueError("A local absolute file path is required.")
+            from analytics.player_rollup import load_rollup
+
+            rollup = load_rollup(args.player_rollup)
+        except (OSError, KeyError, TypeError, ValueError, OverflowError, RecursionError):
+            parser.exit(2, "Could not validate the optional historical player rollup. Check the local index.\n")
     try:
         now = datetime.now(timezone.utc)
         clock = datetime.fromisoformat(args.as_of.replace("Z", "+00:00")) if args.as_of else None
@@ -287,7 +315,8 @@ def snapshot_from_args(parser, args):
             raise ValueError("Input file exceeds size limit.")
         return Snapshot(json.loads(raw), args.source, ZoneInfo(args.source_zone),
                         ZoneInfo(args.timezone), clock, args.synthetic,
-                        observed.astimezone(timezone.utc).isoformat() if observed else None, competition)
+                        observed.astimezone(timezone.utc).isoformat() if observed else None, competition,
+                        player_rollup=rollup)
     except (OSError, KeyError, ValueError, TypeError, ZoneInfoNotFoundError, AttributeError, OverflowError, RecursionError):
         parser.exit(2, "Could not open or validate GitBall snapshot/configuration. Check it locally.\n")
 

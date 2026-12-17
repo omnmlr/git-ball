@@ -42,6 +42,25 @@ Analytics use the source's calendar date. The server checks the time at each inv
 
 For a same-machine client that only supports HTTP, see the [private loopback pilot](docs/PRIVATE-MCP-HTTP.md).
 
+### Optional: compare 2018 World Cup players
+
+The two-to-four-player comparison tool is hidden unless **you** build the
+[pinned historical rollup](analytics/PLAYER-COMPARISON.md#compact-operator-rollup)
+and add `--player-rollup /absolute/path/gitball-worldcup2018.json` to the
+local stdio or private loopback HTTP startup arguments. Do not transfer the
+index into the chat or put it in Git. The connector loads and verifies it
+once; a missing or invalid configured index fails startup with an operator
+message. Remove the optional flag if you only want ordinary score tools.
+
+Try “Use GitBall's `compare_players` for L. Messi, Cristiano Ronaldo and
+H. Kane.” The only tool input is names or archive IDs; it never takes a
+path or URL. The result is a **2018 historical archive**, independent of
+the fixture snapshot and its replay time. It counts Wyscout-tagged actions,
+not official totals, per-90, xG, current form, or live data. Keep the
+included Pappalardo/Massucco attribution and CC BY 4.0 source links when
+sharing comparisons. This is an opt-in local tool, not evidence of a
+hosted provider integration.
+
 ### Optional results card
 
 A compatible MCP Apps host can render `find_results` as a read-only match card

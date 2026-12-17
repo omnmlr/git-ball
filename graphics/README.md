@@ -16,13 +16,32 @@ Python 3.10+, standard library only:
 python3 -m graphics.cards graphics/samples/historical-result.json --output /tmp/gitball-result.svg
 ```
 
-For chat platforms that prefer images over SVG, rasterize on an isolated operator machine with an existing SVG renderer, for example:
+## Optional PNG for messaging
+
+This [360 px historical preview](samples/historical-result-mobile.png) was exported with Inkscape 1.4:
+
+![Historical OpenFootball Premier League result: Tottenham Hotspur 1–4 Brighton & Hove Albion, 25 May 2025.](samples/historical-result-mobile.png)
+
+Use an existing trusted local Inkscape installation. No install or download occurs at runtime:
 
 ```sh
-inkscape /tmp/gitball-result.svg --export-width=750 --export-filename=/tmp/gitball-result.png
+python3 -m graphics.png graphics/samples/historical-result.json \
+  --width 360 --output /tmp/gitball-result.png
 ```
 
-Use only SVG created by GitBall; don't pass arbitrary retrieved SVG to a converter. Check host media size limits and send meaningful alternate text with any raster image. No WhatsApp media is sent by this module.
+The exporter accepts the card JSON, not a caller-supplied SVG. It runs a fixed
+argument list without a shell in a private temporary directory and limits width
+(360–1080 px, default 750), render time (12 seconds) and PNG bytes (3 MiB).
+It checks the output signature and dimensions before writing the result. If the
+system renderer is absent, use the SVG or specify the absolute path of your
+trusted installation with `--inkscape`. PNG pixels can differ by Inkscape version
+and installed fonts; SVG generation is independent of Inkscape.
+
+Use `from graphics.png import render_png` for operator-local integrations. The
+render path is synchronous; hosted adapters should run it in a bounded queue,
+enforce quotas, and cache by normalized inputs, size, and renderer version.
+Check host media limits and send meaningful alternate text or a caption with
+the raster image. No WhatsApp media is sent by this module.
 
 ## Reuse the renderer
 

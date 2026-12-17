@@ -6,6 +6,7 @@ import hashlib
 import hmac
 import re
 import sqlite3
+import stat
 import sys
 import time
 import unicodedata
@@ -87,6 +88,9 @@ TABLE_REQUEST = re.compile(
     r"(?:/table|(?:show(?: me)?|abeg,? show) (?:the )?(?:league )?table)"
     r"(?: (\d{4}-\d{2}-\d{2}))?[?!.]?", re.I,
 )
+FAVORITES_REQUEST = re.compile(r"/favorites(?: +(.+?))?", re.I)
+WA_DM_ID = re.compile(r"wa:[0-9]{1,30}@(?:lid|s\.whatsapp\.net)\Z", re.ASCII)
+PRIVATE_BASENAME = re.compile(r"[a-zA-Z0-9_-][a-zA-Z0-9_.-]{0,63}\Z", re.ASCII)
 FORM_REQUEST = re.compile(r"(?:/form|(?:show(?: me)? )?form for) +(.+?)", re.I)
 # Preserve complete source labels, dates and scores; never cut a row mid-score.
 ANALYTICS_RESPONSE_LIMIT = 1800
@@ -113,6 +117,99 @@ def _team_name(request, matches):
         if len(candidates) == 1:
             return candidates[0]
     return None
+
+
+def _favorites_store(reference):
+    from gitball_preferences import PreferenceStore, read_key_file
+
+    if not isinstance(reference, str) or not reference or os.name != "posix" or not hasattr(os, "O_NOFOLLOW"):
+        raise ValueError("Invalid private favorites configuration.")
+    path = Path(reference)
+    if not path.is_absolute() or path.parent.resolve() != path.parent or path.is_relative_to(Path(__file__).resolve().parent):
+        raise ValueError("Use a dedicated private directory outside the checkout.")
+    parent = path.parent.stat()
+    if not stat.S_ISDIR(parent.st_mode) or parent.st_uid != os.geteuid() or parent.st_mode & 0o077:
+        raise PermissionError("The favorites configuration directory must be private.")
+    flags = os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK | os.O_CLOEXEC
+    with os.fdopen(os.open(path, flags), "rb") as stream:
+        info = os.fstat(stream.fileno())
+        if (not stat.S_ISREG(info.st_mode) or info.st_uid != os.geteuid()
+                or info.st_mode & 0o077 or info.st_nlink != 1):
+            raise PermissionError("The favorites configuration file must be private.")
+        private = bounded_json(stream, 2048)
+    if not isinstance(private, dict) or set(private) != {"database", "key_file"}:
+        raise ValueError("Name a local database file and a key file.")
+    names = (private["database"], private["key_file"], path.name)
+    if (any(not isinstance(name, str) or PRIVATE_BASENAME.fullmatch(name) is None for name in names)
+            or len(set(names)) != len(names)
+            or any(name in {private["database"] + suffix for suffix in ("-journal", "-wal", "-shm")}
+                   for name in names[1:])):
+        raise ValueError("Use distinct local basenames, never inline credentials.")
+    return PreferenceStore(path.parent / private["database"], read_key_file(path.parent / private["key_file"]))
+
+
+def _chat_favorites(command, event, cfg, now):
+    from gitball_preferences import Actor, DM_EVENT, PreferenceConflict, PreferenceReplay
+
+    if event.get("scope") != "direct":
+        return "Use a private message to manage your own favorites."
+    actor = event.get("actor_id")
+    if (event.get("platform") != "whatsapp" or event.get("addressed") is not True
+            or not isinstance(actor, str) or actor != event.get("conversation_id")
+            or WA_DM_ID.fullmatch(actor) is None):
+        return "Favorites need a verified private WhatsApp chat."
+    if not cfg.get("favorites_config"):
+        return "Private favorites are not enabled in this chat."
+    action = (command or "").casefold()
+    mutation = action not in ("", "export")
+    event_id, event_at = event.get("whatsapp_event_id"), event.get("whatsapp_event_at")
+    if mutation and (not isinstance(event_id, str) or DM_EVENT.fullmatch(event_id) is None
+                     or type(event_at) is not int or event_at < 0):
+        return "Send a new /favorites command from your verified private chat."
+    # Save only an exact, unambiguous club from the configured public
+    # snapshot; unknown text (including pasted credentials) is not echoed
+    # or stored. Control words are commands, not team names.
+    team = None
+    if mutation and action not in ("clear", "delete"):
+        if len(command) > 80 or any(unicodedata.category(ch)[0] == "C" for ch in command):
+            return "Use /favorites followed by one team from this football feed."
+        try:
+            with Path(cfg["data"]).open("rb") as stream:
+                snapshot = bounded_json(stream, 10_000_000)
+            team = _team_name(command, load_matches(snapshot, ZoneInfo(cfg.get("source_zone", "Europe/London"))))
+        except (OSError, KeyError, TypeError, ValueError):
+            return "I couldn’t check the team against this football feed."
+        if team is None:
+            return "I couldn’t identify one team in this feed. Try its full club name."
+
+    try:
+        store = _favorites_store(cfg["favorites_config"])
+        identity = Actor("whatsapp", actor)
+        current = store.read(identity, "user")
+        if action == "export":
+            return json.dumps({"favorite_teams": current.favorite_teams}, ensure_ascii=False)
+        if not action:
+            if not current.favorite_teams:
+                return "No favorite teams saved. Try /favorites Arsenal."
+            return "Your favorite teams:\n" + "\n".join("• " + item for item in current.favorite_teams)
+        mutation_fields = dict(expected_revision=current.revision, event_id=event_id,
+                               occurred_at=event_at, received_at=int(now.timestamp()))
+        if action in ("clear", "delete"):
+            store.update_whatsapp_favorites(identity, favorite_teams=(), delete_empty=True, **mutation_fields)
+            return "Cleared your saved favorite teams on this GitBall instance."
+        if any(name.casefold() == team.casefold() for name in current.favorite_teams):
+            store.update_whatsapp_favorites(identity, favorite_teams=current.favorite_teams, **mutation_fields)
+            return "That team is already in your favorites."
+        if len(current.favorite_teams) >= 10:
+            return "You can save up to 10 teams. Use /favorites clear to start over."
+        store.update_whatsapp_favorites(identity, favorite_teams=(*current.favorite_teams, team), **mutation_fields)
+        return "Saved " + team + " to your private favorites."
+    except PreferenceReplay:
+        return "No change. Please send a fresh /favorites command."
+    except PreferenceConflict:
+        return "Your favorites changed. Send /favorites to review them, then retry if needed."
+    except (OSError, sqlite3.Error, TypeError, ValueError, RecursionError):
+        return "Private favorites are unavailable right now. Ordinary sports queries still work."
 
 
 def _chat_analytics(table_request, form_request, cfg, snapshot, matches, now, source_zone):
@@ -201,6 +298,8 @@ def response(event, cfg, now=None):
              ("chat:" + conversation, int(limits.get("chat", 36)))]
     if not allow(cfg["quota_db"], quota, now.timestamp()):
         return ""  # No spam amplification under quota exhaustion.
+    if favorites := FAVORITES_REQUEST.fullmatch(raw):
+        return _chat_favorites(favorites[1], event, cfg, now)
     if re.fullmatch(r"/?(?:support|github|star)", raw, re.I):
         return "💜 *Support GitBall*\nIf GitBall helps, a GitHub star is appreciated:\n" + cfg["repo_url"]
     if re.fullmatch(r"/?(?:help|start|hi|hello|hey|how far|wetin you fit do)[?!]?", raw, re.I):

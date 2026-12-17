@@ -26,9 +26,14 @@ export function route(raw, {allow, you, normalize, sent, now = Date.now() / 1000
   const selected = context?.quotedMessage?.conversation ?? context?.quotedMessage?.extendedTextMessage?.text;
   const chosenQuote = explicitCheck && (direct || mentioned) && typeof selected === 'string'
     && selected.length <= 500 ? selected : quote;
+  const favoritesWrite = direct && /^\/favorites +.+$/i.test(cleaned) && !/^\/favorites +export$/i.test(cleaned);
   return {chat, id: chat + ':' + key.id, payload: {
     text: cleaned, platform: "whatsapp", addressed: true, scope: group ? 'group' : 'direct', conversation_id: 'wa:' + chat, actor_id: 'wa:' + actor,
-    ...(chosenQuote ? {quoted: chosenQuote} : {})
+    ...(chosenQuote ? {quoted: chosenQuote} : {}),
+    // Only the adapter supplies mutation order; never take a token or clock
+    // from text or quoted data. Other transports never emit these fields.
+    ...(favoritesWrite && typeof key.id === 'string' && /^[A-Za-z0-9_-]{1,128}$/.test(key.id)
+      ? {whatsapp_event_id:key.id, whatsapp_event_at:stamp} : {})
   }};
 }
 

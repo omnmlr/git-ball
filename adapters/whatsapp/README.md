@@ -45,6 +45,10 @@ place for operator inspection. None of these bounds prove message
 delivery or cancel a send the provider may already have accepted.
 Authorization to connect is separate from installation and testing.
 
+Optional [private favorites](../../preferences/README.md#opt-in-favorites-in-a-private-whatsapp-chat)
+can be enabled by the operator for addressed DMs only. They are off by default.
+
+
 Run `npm test` for offline boundary and Python subprocess tests. Pinned package import and required exports were verified without opening a connection. Live protocol compatibility and end-to-end behavior in a consenting group still require separate qualification.
 
 ## Offline subscription and notification rehearsal

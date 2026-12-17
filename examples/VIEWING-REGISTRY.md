@@ -1,20 +1,70 @@
 # Where to watch
 
-Copy `viewing-registry.json` to operator-owned configuration. For each supported match and country, first check a broadcaster's official schedule or league announcement for that exact match in that territory, including package requirements. Add both redirect destinations' exact hosts to `approved_hosts` and a row to `entries`. Example below deliberately uses reserved example domains and synthetic match IDs. Do not put it in production.
+GitBall can recommend a viewing link only when an operator has reviewed a
+broadcaster's official schedule or a league announcement for the **exact match
+and country**. Check redirect destinations, territory and package requirements
+in your browser before entering the link. List a legal broadcaster or an
+authoritative listing, never an unauthorized stream. Put a short qualifier
+such as “paid sports package” or “free to air” in the displayed service name
+when verified. Don't use account-specific, signed or credential-bearing links.
 
-```json
-{
-  "approved_hosts": ["watch.example", "schedule.example"],
-  "entries": [{
-    "fixture_id": "synthetic-42",
-    "country": "NG",
-    "service": "Example service · package required",
-    "watch_url": "https://watch.example/match/42",
-    "source_url": "https://schedule.example/match/42",
-    "verified_at": "2026-12-01T15:00:00Z",
-    "expires_at": "2026-12-02T23:00:00Z"
-  }]
-}
+## Manage the file locally
+
+Copy `viewing-registry.json` to an operator-owned directory and point your
+local gateway configuration's `viewing_registry` field at that file. Give the
+reader permission only as needed; do not make it group- or world-writable.
+This command works at the repository root on a POSIX host with Python 3.10+:
+
+```sh
+private=$(mktemp -d)
+cp examples/viewing-registry.json "$private/viewing.json"
+chmod 600 "$private/viewing.json"
+python3 -m gitball_viewing_registry --registry "$private/viewing.json" validate
 ```
 
-Use the exact fixture ID as issued by your selected provider. Refresh when coverage changes; replace configuration atomically and reload the application. Listings are suppressed outside their review window or in a different country; league-level availability does not prove a fixture is being shown. GitBall does not follow links, check login/subscription status, or fetch and verify the schedule automatically. Vet links (including redirects) before adding them. Keep this file writable by the deployment operator only.
+Mutating commands are **previews by default**. To write, repeat the exact
+command with `--apply --expect REVISION`, substituting the `revision` shown
+in the preview. If someone changed the file since your preview, the write
+fails rather than silently overwriting their change. A same-directory atomic
+replacement keeps readers from observing partial JSON. Don't manually edit
+the file concurrently with the operator tool. Keep an operator-only backup
+if you need to roll back a batch.
+
+Example addressing **reserved domains and a synthetic match only**; do not
+activate the sample on a real deployment:
+
+```sh
+# Preview exact host approval; repeat with --apply --expect REVISION to add it.
+python3 -m gitball_viewing_registry --registry "$private/viewing.json" \
+  approve-host watch.example
+
+# After test-only approval above, preview this listing; apply as before.
+python3 -m gitball_viewing_registry --registry "$private/viewing.json" \
+  --at 2026-12-01T19:00:00Z add synthetic-42 NG 'Example service · package required' \
+  --watch-url https://watch.example/match/42 \
+  --source-url https://watch.example/schedule/42 \
+  --verified-at 2026-12-01T15:00:00Z --expires-at 2026-12-02T23:00:00Z
+```
+
+Use `update FIXTURE COUNTRY SERVICE` to correct links or extend review
+windows; changing a URL or expiry requires a newer `--verified-at`.
+Use `disable FIXTURE COUNTRY SERVICE` to suppress a row without deleting
+its source or timestamps. `update ... --enable` requires a newer review
+timestamp. The identifying tuple is exact; to rename a service, disable
+the old row and add the new one. Existing records without an `enabled`
+field are still enabled. An entry is eligible only from `verified_at`
+until (not including) `expires_at`.
+
+`validate` reports source, timestamps and current eligibility of each entry.
+Use `--at` only for historical rehearsals or examining a review window.
+The tool checks URL syntax, exact host approval and timestamps; it **does
+not fetch or follow links**, establish stream availability, check login or
+cross-check broadcaster rights automatically. Scheduled rights and redirects
+may change after review, so use short review windows. Disable doubtful rows.
+
+## Chat behavior
+
+Ask `/watch FIXTURE_ID NG` using the fixture ID issued by the configured
+provider and your country. Only verified, enabled links for that exact
+fixture and territory are shown, with the source reference. Missing,
+disabled, future, and expired records do not produce viewing links.

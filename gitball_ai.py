@@ -2,6 +2,8 @@
 from dataclasses import dataclass
 from datetime import date, timezone, datetime
 from http.client import HTTPException
+import hashlib
+import hmac
 import json
 import re
 import sqlite3
@@ -63,20 +65,66 @@ class DailyQuota:
     """Atomic attempt counter shared by bot processes; failed requests still count."""
 
     def __init__(self, path, maximum=25):
-        if not 1 <= maximum <= 50:
+        if type(maximum) is not int or not 1 <= maximum <= 50:
             raise ValueError("Choose a daily limit of 1 to 50")
         self.path = path
         self.maximum = maximum
 
     def take(self, today: date):
+        return self._take(today)
+
+    def for_actor(self, actor_id, *, secret, maximum):
+        """Bind the same global cap to a trusted, private account identifier.
+
+        Supply a persistent, deployment-specific metering key as bytes. A
+        canonical GitBall account ID can span transports; otherwise namespace
+        the platform ID before binding. Never use a display name.
+        """
+        if not isinstance(actor_id, str) or not 1 <= len(actor_id) <= 256 or not actor_id.strip():
+            raise ValueError("An operator-validated account identifier is required")
+        if not isinstance(secret, bytes) or len(secret) < 32:
+            raise ValueError("Use a metering key of at least 32 bytes")
+        if type(maximum) is not int or not 1 <= maximum <= self.maximum:
+            raise ValueError("Actor limit must fit within the operator cap")
+        bucket = hmac.new(secret, b"gitball:ai-actor:v1:" + actor_id.encode("utf-8"),
+                          hashlib.sha256).hexdigest()
+        return _ActorQuota(self, bucket, maximum)
+
+    def _take(self, today, *, bucket=None, maximum=None):
+        day = today.isoformat()
         with sqlite3.connect(self.path, timeout=0.5) as db:
+            db.execute("BEGIN IMMEDIATE")
             db.execute("CREATE TABLE IF NOT EXISTS gitball_ai_day(day TEXT PRIMARY KEY, calls INTEGER NOT NULL)")
             result = db.execute(
                 "INSERT INTO gitball_ai_day VALUES(?, 1) "
                 "ON CONFLICT(day) DO UPDATE SET calls=calls+1 WHERE calls < ?",
-                (today.isoformat(), self.maximum),
+                (day, self.maximum),
             )
-            return result.rowcount == 1
+            if result.rowcount != 1:
+                return False
+            if bucket is not None:
+                db.execute("CREATE TABLE IF NOT EXISTS gitball_ai_actor_day("
+                           "day TEXT NOT NULL, bucket TEXT NOT NULL, calls INTEGER NOT NULL, "
+                           "PRIMARY KEY(day, bucket))")
+                actor = db.execute(
+                    "INSERT INTO gitball_ai_actor_day VALUES(?, ?, 1) "
+                    "ON CONFLICT(day, bucket) DO UPDATE SET calls=calls+1 WHERE calls < ?",
+                    (day, bucket, maximum),
+                )
+                if actor.rowcount != 1:
+                    db.rollback()
+                    return False
+            return True
+
+
+@dataclass(frozen=True)
+class _ActorQuota:
+    shared: DailyQuota
+    bucket: str
+    maximum: int
+
+    def take(self, today: date):
+        return self.shared._take(today, bucket=self.bucket, maximum=self.maximum)
 
 
 def grounded_answer(question, candidates, provider, quota, *, operator_enabled=False,
@@ -107,3 +155,18 @@ def grounded_answer(question, candidates, provider, quota, *, operator_enabled=F
         return by_id.get(selected.strip()) if isinstance(selected, str) else None
     except (URLError, HTTPException, OSError, ValueError, KeyError, IndexError, TypeError, sqlite3.Error):
         return None
+
+
+def answer_with_optional_ranking(question, candidates, provider, quota, *,
+                                 deterministic_answer, **consent):
+    """Return a precomputed sports answer, or try AI after a deterministic miss.
+
+    ``deterministic_answer`` is the existing no-AI renderer as a callback. Its
+    non-None answer wins without spending allowance. A miss can use optional
+    evidence ranking; if AI is denied or fails, return None for the caller's
+    normal unsupported-question response.
+    """
+    answer = deterministic_answer()
+    if answer is not None:
+        return answer
+    return grounded_answer(question, candidates, provider, quota, **consent)

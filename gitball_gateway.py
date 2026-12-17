@@ -286,16 +286,19 @@ def _read_favorite_restore(payload, matches):
     items = pairs[0][1]
     if not isinstance(items, list) or not 1 <= len(items) <= 10:
         raise ValueError("Invalid favorites export.")
+    def key_for(name):
+        return " ".join(unicodedata.normalize("NFC", name.casefold()).split())
+
     available = {}
     for club in {club for _, _, home, away, _ in matches for club in (home, away)}:
-        available.setdefault(unicodedata.normalize("NFC", club.casefold()), []).append(club)
+        available.setdefault(key_for(club), []).append(club)
     teams = []
     seen = set()
     for item in items:
         if (not isinstance(item, str) or not 1 <= len(item) <= 80
                 or item.strip() != item or any(unicodedata.category(ch)[0] == "C" for ch in item)):
             raise ValueError("Invalid favorite team.")
-        key = unicodedata.normalize("NFC", item.casefold())
+        key = key_for(item)
         candidates = available.get(key, [])
         if len(candidates) != 1 or key in seen:
             raise ValueError("Unknown, ambiguous or repeated favorite team.")

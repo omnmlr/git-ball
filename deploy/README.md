@@ -29,7 +29,7 @@ messages, calls no providers, and creates only a temporary database.
 Representative Linux result (Python 3.12.16; four workers): all 100/1,000/10,000
 distinct users received valid results. In each run 988 of 1,000 repeated
 requests from the same actor were suppressed. Legitimate-request p95 was
-2.3, 3.5, and 3.7 ms respectively; peak process RSS was about 48 MiB at the
+1.6, 2.6, and 4.7 ms respectively; peak process RSS was about 50 MiB at the
 largest scale. These measurements exclude subprocess startup, request queue
 wait, data ingestion, WhatsApp, HTTP, rendering, AI and internet traffic.
 They are not deployable capacity or a provider quota measurement. To measure

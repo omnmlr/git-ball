@@ -263,17 +263,21 @@ def render_card(doc):
     return frame(height, title, desc, mode, source, seen, league, art)
 
 
+def read_document(path):
+    with path.open("rb") as stream:
+        payload = stream.read(MAX_JSON + 1)
+    if len(payload) > MAX_JSON:
+        raise ValueError("Payload exceeds 24 KiB")
+    return json.loads(payload.decode("utf-8"))
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("payload", type=Path)
     parser.add_argument("--output", type=Path)
     args = parser.parse_args()
     try:
-        with args.payload.open("rb") as stream:
-            payload = stream.read(MAX_JSON + 1)
-        if len(payload) > MAX_JSON:
-            raise ValueError("Payload exceeds 24 KiB")
-        svg = render_card(json.loads(payload.decode("utf-8")))
+        svg = render_card(read_document(args.payload))
         if args.output is None:
             import sys
             sys.stdout.buffer.write(svg.encode("utf-8"))

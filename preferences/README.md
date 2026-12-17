@@ -36,7 +36,15 @@ or AI activation. Export displays only favorite team names, not the
 identifier, key, revision or AI mode. Closing a session doesn't delete the
 platform's copy of chats. Delete clears favorites locally without resetting
 any non-default AI preference, and does not erase platform history or backups.
-The regular query quota applies to these commands, and concurrent changes
+The regular query quota applies to these commands. Each explicit mutation
+must carry a fresh, adapter-supplied message ID and timestamp. The gateway
+rejects replayed, older, and same-second mutations; if two valid commands
+arrive in one second, review the list and send the desired operation again.
+The private store holds pseudonymous replay receipts and an order fence
+in the same transaction as the mutation, including deletion. These short-lived
+records are ignored once outside the 120-second freshness window and pruned
+on the next successful mutation. Only the local clock floor remains. No raw
+message ID or user ID is saved in these tables. Concurrent changes
 need a new explicit command after reading the updated list.
 
 The offline Node tests pass a fake WhatsApp event through the authentic

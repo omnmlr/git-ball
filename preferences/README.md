@@ -4,7 +4,43 @@ Core sports queries do not need a profile. This optional SQLite store supports
 favorite teams and the requested AI mode for a verified adapter identity or a
 verified group. It does **not** authenticate or link accounts, verify platform
 membership, authorize AI calls, collect provider keys, track match subscriptions,
-or expose a web interface. No existing chat adapter enables it automatically.
+or expose a web interface. No chat adapter enables it automatically.
+
+## Opt-in favorites in a private WhatsApp chat
+
+Once separately authorized and linked, the WhatsApp pilot can accept
+`/favorites` to list saved teams, `/favorites Arsenal` to add one,
+`/favorites export` for copyable JSON, and `/favorites clear` or
+`/favorites delete` to remove all saved favorite teams. Commands are explicit.
+Only teams unambiguously identified in the configured football snapshot
+can be saved. Users need no separate GitBall account.
+
+Enable this **only** in a privately operated WhatsApp pilot. In the pilot's
+existing private gateway config, set `favorites_config` to the absolute
+path of a dedicated operator-owned JSON file (0600), in an operator-owned
+directory (0700) outside the checkout and separate from the WhatsApp session.
+The file accepts only two distinct basenames in that same directory:
+
+    {"database": "favorites.sqlite3", "key_file": "pseudonym.key"}
+
+Create the key as raw random bytes using the private local example below.
+Do not reuse it for quota metering or name the database or any of its
+temporary files as the key file. The preference and quota/alerts databases
+must be separate. Do not commit settings, keys, database files or backups.
+Remove `favorites_config` to turn off the feature; keep the key and file
+private if you want to preserve the data.
+
+Only the authorized adapter's exact addressed DM identity is used; there
+is no group or cross-platform preference access, automatic profile sharing,
+or AI activation. Export displays only favorite team names, not the
+identifier, key, revision or AI mode. Closing a session doesn't delete the
+platform's copy of chats. Delete clears favorites locally without resetting
+any non-default AI preference, and does not erase platform history or backups.
+The regular query quota applies to these commands, and concurrent changes
+need a new explicit command after reading the updated list.
+
+The offline Node tests pass a fake WhatsApp event through the authentic
+router and gateway subprocess. They do not pair or send over WhatsApp.
 
 ## Try it with a private local demo
 

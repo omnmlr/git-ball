@@ -174,6 +174,11 @@ test('offline WhatsApp addressing routes favorites only for the same private cha
     assert.match(await send(route(inGroup,options).payload),/Use a private message/);
     assert.equal(route({...inGroup,message:{conversation:'/favorites'}},options),undefined);
     assert.deepEqual(JSON.parse(await send(directEvent('/favorites export'))),{favorite_teams:['Arsenal']});
+    assert.match(await send(directEvent('/myfixtures 2025-08-16')),/Arsenal vs Everton/);
+    inGroup.message.extendedTextMessage.text='@10 /myfixtures 2025-08-16';
+    const groupDigest=await send(route(inGroup,options).payload);
+    assert.match(groupDigest,/private message/);
+    assert.doesNotMatch(groupDigest,/Arsenal|Everton|Source:/);
     assert.match(await send(directEvent('/favorites delete','adapter-delete',stamp+1)),/Cleared/);
     // A newly routed duplicate arrives through a fresh gateway process,
     // ignoring any in-memory seen map a prior process would have held.

@@ -121,3 +121,17 @@ class MatchFollowGatewayTests(unittest.TestCase):
         self.assertFalse(self.db.exists())
         self.assertIn("saved", self.chat("follow #42"))
         self.assertEqual(Alerts(self.db).watched(), [("openligadb", "42")])
+
+    def test_remove_exact_legacy_codes_without_reenabling_them(self):
+        alerts = Alerts(self.db)
+        destination = Destination("whatsapp", "wa:1@lid")
+        for code in ("0", "007", "7"):
+            alerts.set_subscription("openligadb", code, destination)
+        self.assertIn("#007", self.chat("/follows"))
+        self.assertIn("#0,", self.chat("/follows"))
+        self.assertIn("Subscription removed", self.chat("unfollow #007"))
+        self.assertIn("Subscription removed", self.chat("/unsubscribe 0"))
+        self.assertEqual(alerts.followed_matches("openligadb", destination), ["7"])
+        for code in ("#007", "0"):
+            self.assertNotIn("saved", self.chat(f"follow {code}"))
+        self.assertEqual(alerts.followed_matches("openligadb", destination), ["7"])

@@ -7,6 +7,7 @@ from tempfile import TemporaryDirectory
 import unittest
 
 from alerts import Alerts, Destination
+from sports_poll import Round, RoundPoll
 
 ROOT = Path(__file__).resolve().parents[1]
 
@@ -24,14 +25,14 @@ class MatchFollowGatewayTests(unittest.TestCase):
         }), encoding="utf-8")
         self.write_snapshot()
 
-    def write_snapshot(self, age=3, stale=False, duplicate=False, provider="openligadb"):
+    def write_snapshot(self, age=3, stale=False, duplicate=False, provider="openligadb", match_id=42):
         now = datetime.now(timezone.utc)
         at = (now + timedelta(days=1)).isoformat()
-        rows = [{"match_id": "42", "kickoff": at, "home": "Bayern München",
+        rows = [{"match_id": match_id, "kickoff": at, "home": "Bayern München",
                  "away": "Dortmund", "status": "scheduled"},
-                {"match_id": "73", "kickoff": (now + timedelta(days=2)).isoformat(),
+                {"match_id": 73, "kickoff": (now + timedelta(days=2)).isoformat(),
                  "home": "Bayern München", "away": "Stuttgart", "status": "scheduled"},
-                {"match_id": "95", "kickoff": (now - timedelta(days=1)).isoformat(),
+                {"match_id": 95, "kickoff": (now - timedelta(days=1)).isoformat(),
                  "home": "Bayern München", "away": "Leipzig", "status": "finished"}]
         if duplicate:
             rows.append(rows[0] | {"away": "Leipzig"})
@@ -88,7 +89,8 @@ class MatchFollowGatewayTests(unittest.TestCase):
 
     def test_rejects_stale_future_wrong_provider_and_conflicting_snapshots(self):
         for fields in ({"age": 901}, {"age": -600}, {"stale": True},
-                       {"duplicate": True}, {"provider": "another"}):
+                       {"duplicate": True}, {"provider": "another"}, {"match_id": True},
+                       {"match_id": "42"}, {"match_id": -42}, {"match_id": 10**16}):
             with self.subTest(fields=fields):
                 self.write_snapshot(**fields)
                 self.assertIn("don’t have a fresh", self.chat("follow #42"))
@@ -98,3 +100,24 @@ class MatchFollowGatewayTests(unittest.TestCase):
         self.cache.unlink()
         self.assertIn("#42", self.chat("/follows"))
         self.assertIn("Subscription removed", self.chat("unfollow 42"))
+
+    def test_generated_poller_cache_can_follow_by_code(self):
+        now = datetime.now(timezone.utc) - timedelta(minutes=3)
+        fixture = {"matchID": 42, "leagueShortcut": "bl1", "leagueSeason": 2026,
+                   "group": {"groupOrderID": 16},
+                   "matchDateTimeUTC": (now + timedelta(days=1)).isoformat(),
+                   "team1": {"teamName": "Bayern München"}, "team2": {"teamName": "Dortmund"},
+                   "lastUpdateDateTime": now.isoformat(),
+                   "matchIsFinished": False, "matchResults": []}
+        provider = iter((now.isoformat(), [fixture]))
+        poll = RoundPoll(self.cache.with_name("poll.db"), Round(2026, 16),
+                         lambda *_: next(provider), lambda: now, lambda: 7)
+        self.cache.unlink()
+        self.assertEqual(poll.step(self.cache), ("change-detected", 0))
+        now += timedelta(seconds=67)
+        self.assertEqual(poll.step(self.cache), ("snapshot", 0))
+        self.assertIs(type(json.loads(self.cache.read_text())["matches"][0]["match_id"]), int)
+        self.assertIn("#42", self.chat("follow Bayern München vs Dortmund"))
+        self.assertFalse(self.db.exists())
+        self.assertIn("saved", self.chat("follow #42"))
+        self.assertEqual(Alerts(self.db).watched(), [("openligadb", "42")])

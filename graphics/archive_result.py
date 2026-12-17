@@ -14,19 +14,29 @@ def recorded_card(snapshot, *, day, home, away):
     as_of = snapshot.as_of if snapshot.as_of is not None else snapshot.now()
     if selected >= as_of.astimezone(snapshot.zone).date():
         raise ValueError("Choose a completed archive date before the viewer's current/replay day.")
-    identities = {(h, a) for _, _, h, a, _ in snapshot.analytics_rows
-                  if h.casefold() == home.casefold() and a.casefold() == away.casefold()}
-    if len(identities) > 1:
-        raise ValueError("The team labels are ambiguous in this archive.")
-    rows = [
-        (matched_home, matched_away, score)
-        for date, kickoff, matched_home, matched_away, score in snapshot.matches
-        if date == selected and (kickoff is None or kickoff <= as_of)
-        and matched_home.casefold() == home.casefold() and matched_away.casefold() == away.casefold()
+    # Detect ambiguity before Snapshot drops conflicting source-day groups.
+    # An excluded group may still refer to the requested viewer date.
+    groups = {}
+    for source_day, kickoff, h, a, score in snapshot.analytics_rows:
+        if h.casefold() == home.casefold() and a.casefold() == away.casefold():
+            groups.setdefault((source_day, h, a), []).append((kickoff, score))
+    candidates = [
+        (h, a, observations)
+        for (source_day, h, a), observations in groups.items()
+        if any((kickoff.astimezone(snapshot.zone).date() if kickoff else source_day) == selected
+               for kickoff, _ in observations)
     ]
-    if len(rows) != 1 or rows[0][2] is None:
+    if len(candidates) != 1:
         raise ValueError("No unambiguous recorded result: check date, home/away order and exact club names.")
-    home, away, score = rows[0]
+    home, away, observations = candidates[0]
+    kickoffs = {kickoff for kickoff, _ in observations if kickoff is not None}
+    scores = {tuple(score) for _, score in observations if score is not None}
+    if len(kickoffs) > 1 or len(scores) != 1:
+        raise ValueError("No unambiguous recorded result in the matching archive records.")
+    kickoff = next(iter(kickoffs), None)
+    if kickoff is not None and (kickoff > as_of or kickoff.astimezone(snapshot.zone).date() != selected):
+        raise ValueError("No unambiguous recorded result for the selected viewer date.")
+    score = next(iter(scores))
     source = snapshot.meta["source"]
     observation = snapshot.meta["observed_at"]
     kind = "synthetic" if snapshot.meta["synthetic"] else "snapshot" if observation else "historical"

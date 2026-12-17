@@ -7,3 +7,31 @@ Use an isolated unprivileged user and keep credentials and state outside the che
 - Back up session state only to authorized encrypted storage, with strict access and retention; never put it in Git, chat, or environment diagnostics. Stop the process before taking a copy of file-based state. If linked access is withdrawn, do not restore old session credentials to evade that decision.
 - Pilot telemetry: sample RSS/CPU, count authorized requests and skipped sends without body text, track provider age and error codes, and record candidate match event time versus observation time. A process benchmark does not establish WhatsApp network capacity.
 - Disconnect from the phone’s linked-devices screen to end the pilot. Loss of the link, a suspension or policy restriction is an explicit stop, not an automatic account-replacement trigger.
+
+## Local capacity and noisy-actor rehearsal
+
+From the repository root on Linux or macOS:
+
+```sh
+for users in 100 1000 10000; do
+  python3 deploy/bench_gateway.py --users "$users" --workers 4 --noisy 1000
+done
+```
+
+This measures the in-process message handler, shared SQLite quota store, and
+synthetic fixtures and results. Each run interleaves distinct users with a
+single noisy actor. It uses one fixed quota window, retains the normal
+user/group limits, and explicitly raises the benchmark's global threshold so
+it measures useful work rather than just hitting the normal global limit.
+Production defaults are unchanged. It starts no network service, sends no
+messages, calls no providers, and creates only a temporary database.
+
+Representative Linux result (Python 3.12.16; four workers): all 100/1,000/10,000
+distinct users received valid results. In each run 988 of 1,000 repeated
+requests from the same actor were suppressed. Legitimate-request p95 was
+1.6, 2.6, and 4.7 ms respectively; peak process RSS was about 50 MiB at the
+largest scale. These measurements exclude subprocess startup, request queue
+wait, data ingestion, WhatsApp, HTTP, rendering, AI and internet traffic.
+They are not deployable capacity or a provider quota measurement. To measure
+the current subprocess adapter path separately, run
+`python3 analytics/gateway_latency.py`.

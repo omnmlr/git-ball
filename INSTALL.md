@@ -1,0 +1,47 @@
+# Install GitBall
+
+Tell your assistant: “Set up [GitBall](https://github.com/omnmlr/git-ball) for this app. Verify an actual football result, and tell me whether it is historical or live.”
+
+## Local, free, no sign-in
+
+Clone or download the repository. Use Python 3.10+ and the system IANA time-zone database. No Python packages, accounts, AI key, network listener, or phone number are required for the local football tools. [Download the OpenFootball historical season](https://raw.githubusercontent.com/openfootball/football.json/master/2025-26/en.1.json) separately as `en.1.json`. Review source permissions before distributing data or serving it to other users.
+
+```sh
+python3 gitball.py --data ./en.1.json --source 'OpenFootball 2025–26 Premier League' --ask 'Results on 2025-08-15'
+```
+
+Expected from that source: Liverpool 4–2 Bournemouth, full time, August 15, 2025. This is a historical snapshot, not a real-time score. For a no-download demonstration, use [the synthetic fixture](examples/synthetic.json) as described in [the local walkthrough](PRODUCT-USAGE.md); never present its results as real.
+
+## Connect a local MCP client
+
+Use these values in your client's STDIO setup. Replace both paths with absolute paths on the computer that runs the client, and use your environment's Python 3 command:
+
+```text
+Command: python3
+Arguments: /absolute/path/git-ball/gitball_mcp.py --data /absolute/path/en.1.json --source "OpenFootball 2025–26 Premier League"
+```
+
+When your client accepts a JSON argument array, put the source label in a single argument (do not include literal quote characters). To use synthetic data, add `--synthetic` and use a synthetic source label. Use `--source-zone` for the feed's kickoff time zone, `--timezone` for the displayed time zone and `--observed-at` only if you know the snapshot's actual observation time. Use `--as-of` with an explicit UTC offset for historical replay. Restart the MCP server after replacing the snapshot. Verify the code you run and preserve existing connector settings.
+
+| Local client | Official configuration |
+| --- | --- |
+| Codex | [MCP configuration](https://learn.chatgpt.com/docs/extend/mcp). Use `codex mcp add gitball -- python3 ...` or the local STDIO form. |
+| Claude Code | [MCP setup](https://code.claude.com/docs/en/mcp). Use `claude mcp add --transport stdio gitball -- python3 ...`. |
+| OpenCode | [MCP servers](https://opencode.ai/docs/mcp-servers/). Use `type: local` with the command and arguments as one array. |
+| Gemini CLI | [MCP server setup](https://geminicli.com/docs/tools/mcp-server/). Use the `mcpServers` mapping with `command` and `args`. |
+| Google Antigravity IDE | [MCP settings](https://antigravity.google/docs/ide/mcp). Use **MCP Store → Manage MCP Servers → View raw config**, then add a local STDIO entry. |
+
+Ask: “Use GitBall's `find_results` for August 15, 2025. Show the result and source.” Check that the host actually invoked the tool and that the returned record matches the historical result above. `find_fixtures` and `find_results` cover the configured snapshot only; they report pagination, timezone, source and whether the file is synthetic. A past kickoff without a score stays unconfirmed. Both tools were exercised in subprocess tests, and an MCP SDK client verified a real historical result. The named clients in this table are configuration routes, not an assertion that all have been exercised end-to-end.
+
+## Hosted chat apps: endpoint not available yet
+
+Do not paste the GitHub URL into connector settings: it is a repository, not an MCP endpoint. These are starting points for checking your account once a trusted operator supplies a verified public HTTPS URL:
+
+- **ChatGPT:** [Plugins](https://chatgpt.com/plugins) → **+ → Add custom MCP server**, if it appears for the account and workspace on web. [OpenAI setup and eligibility](https://help.openai.com/en/articles/12584461-connecting-custom-mcp-servers-in-chatgpt).
+- **Claude:** [Connectors](https://claude.ai/customize/connectors) → **Add custom connector** if available. [Anthropic setup](https://support.claude.com/en/articles/11175166-get-started-with-custom-connectors-using-remote-mcp).
+- **Grok:** [Connectors](https://grok.com/connectors) → **New Connector → Custom**. [Grok setup](https://docs.grok.com/grok/connectors).
+- **Gemini:** Follow [Google's eligibility and private custom app setup](https://support.google.com/gemini/answer/17209137). Do not equate Gemini CLI with the consumer app.
+
+If your current assistant has no local execution and no usable connector, it cannot start GitBall by reading this repository. Don't buy a plan or invent a server address to get around it. Local sports tools do not call any generative AI provider; an external assistant may process sports results sent through its own client. The separate [WhatsApp adapter](adapters/whatsapp/README.md) and [Telegram pilot](PRODUCT-USAGE.md#optional-telegram-pilot) are not requirements for MCP.
+
+If GitBall helped, you're welcome to leave an optional [GitHub star](https://github.com/omnmlr/git-ball).

@@ -4,6 +4,10 @@
 
 GitBall is a free, self-hostable football companion for the chats you already use. Ask who is playing, check a past result, or settle a football argument without leaving the conversation.
 
+## Use GitBall with your assistant
+
+Send your assistant the repository link and ask: “Set up GitBall in this app and verify an actual football result.” Start with the [installation guide](INSTALL.md). Local MCP clients can query fixtures and recorded results without an API key. The [assistant setup checks](AGENTS.md) help distinguish a real tool call from an ordinary chat answer. There is no public GitBall MCP endpoint yet.
+
 ## Try it locally
 
 Python 3.10+ and an IANA time-zone database are required. No token, server, or paid API is needed.

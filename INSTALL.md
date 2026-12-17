@@ -37,6 +37,7 @@ Ask: “Use GitBall's `find_results` for August 15, 2025. Show the result and so
 
 - “Compute the Premier League table through May 24, 2026.” Use `compute_standings`. On the above season file the derived table has 20 clubs and counts 380 results. Deductions and league-specific tie-breaks are not represented; it is not an official table.
 - “Compare Liverpool FC and AFC Bournemouth head-to-head in this season.” Use `report_team_form` with both full team names and a through date; omit the opponent for recent form, and the result separates home and away samples.
+- “Compare Arsenal FC's results before and after March 1.” Call `report_team_form` for two non-overlapping windows using `since` and `through` (both inclusive in the source calendar). Compare `period_totals` and games played, not just the capped `matches` sample. Unequal opposition, venues and sample sizes limit interpretation; this does not show what caused a change.
 
 Analytics use the source's calendar date. The server checks the time at each invocation unless `--as-of` pins a replay, but it never updates the operator's snapshot or implies live coverage. Start it again after updating the input file. `--competition` may supply a more specific competition or season label.
 

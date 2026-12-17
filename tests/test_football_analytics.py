@@ -69,6 +69,24 @@ class AnalyticsTests(unittest.TestCase):
         self.assertEqual(form["sample_home"]["points"], 0)
         self.assertEqual(form["sample_away"]["points"], 3)
 
+    def test_inclusive_period_totals_are_not_capped_by_sample_limit(self):
+        data = [game(1, "A", "B", [7, 0]), game(2, "B", "A", [1, 2]),
+                game(3, "A", "B", [3, 3]), game(4, "B", "A", [0, 2]),
+                game(5, "B", "A", [2, 0])]
+        result = team_report(data, date(2025, 1, 4), team="A", opponent="B",
+                             since=date(2025, 1, 2), limit=1, **SOURCE)
+        self.assertEqual(result["since_source_date"], "2025-01-02")
+        self.assertEqual(result["matching_results"], 3)
+        self.assertEqual(result["period_totals"]["gf"], 7)
+        self.assertEqual(result["period_home"]["drawn"], 1)
+        self.assertEqual(result["period_away"]["won"], 2)
+        self.assertEqual(result["sample_totals"]["played"], 1)
+        self.assertEqual(result["sample_totals"]["gf"], 2)
+        empty = team_report(data[:1], THROUGH, team="A", since=date(2025, 1, 2), **SOURCE)
+        self.assertEqual(empty["period_totals"]["played"], 0)
+        with self.assertRaisesRegex(ValueError, "Since"):
+            team_report(data, THROUGH, team="A", since=date(2025, 1, 6), **SOURCE)
+
     def test_bad_queries_and_empty_scope(self):
         data = [game(1, "A", "B", [1, 0])]
         self.assertEqual(season_table(data, date(2024, 1, 1), **SOURCE)["table"], [])
@@ -80,9 +98,11 @@ class AnalyticsTests(unittest.TestCase):
         result = subprocess.check_output(
             [sys.executable, "football_analytics.py", "--data", "examples/synthetic.json",
              "--competition", "Synthetic league", "--source", "synthetic", "--through", "2025-08-17",
-             "--team", "Arsenal", "--opponent", "Manchester United"], cwd=ROOT, text=True,
+             "--team", "Arsenal", "--opponent", "Manchester United", "--since", "2025-08-15"], cwd=ROOT, text=True,
         )
         doc = json.loads(result)
         self.assertEqual(doc["snapshot_not_live"], True)
+        self.assertEqual(doc["since_source_date"], "2025-08-15")
+        self.assertEqual(doc["period_totals"]["played"], 1)
         self.assertEqual(doc["sample_away"]["points"], 3)
         self.assertEqual(doc["unscored_fixtures_excluded"], 1)

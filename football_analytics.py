@@ -99,7 +99,7 @@ def season_table(matches, through, *, source, competition):
                       "official tie-breaks, abandoned or administrative results beyond the supplied scores."}
 
 
-def team_report(matches, through, *, source, competition, team, opponent=None, limit=5):
+def team_report(matches, through, *, source, competition, team, opponent=None, limit=5, since=None):
     """Most recent completed matches and sampled totals, optionally restricted to head-to-head."""
     if type(limit) is not int or not 1 <= limit <= 20:
         raise ValueError("Choose 1 to 20 recent matches")
@@ -107,7 +107,13 @@ def team_report(matches, through, *, source, competition, team, opponent=None, l
     opponent_key = _club(opponent) if opponent is not None else None
     if team_key == opponent_key:
         raise ValueError("Choose two distinct clubs")
+    # Keep club identity lookup spanning the available snapshot through the cutoff, even
+    # when a known club had no games during the requested historical period.
     names, rows, evidence = _facts(matches, through, source=source, competition=competition)
+    if since is not None:
+        if type(since) is not date or since > through:
+            raise ValueError("Since must be a source-calendar date on or before through")
+        rows = [row for row in rows if row[0] >= since]
     if team_key not in names or (opponent_key is not None and opponent_key not in names):
         raise ValueError("Use full team names present in the selected snapshot")
     selected = [row for row in rows if team_key in row[1:3]
@@ -116,6 +122,10 @@ def team_report(matches, through, *, source, competition, team, opponent=None, l
     # Alphabetical tie order is deterministic, not a claim about exact kickoff order.
     chosen = list(reversed(selected[-limit:]))
     results, buckets = [], {"home": [], "away": []}
+    period = {"home": [], "away": []}
+    for _, h, _, score in selected:
+        venue = "home" if team_key == h else "away"
+        period[venue].append(score if venue == "home" else score[::-1])
     for day, h, a, score in chosen:
         venue = "home" if team_key == h else "away"
         buckets[venue].append(score if venue == "home" else score[::-1])
@@ -123,11 +133,15 @@ def team_report(matches, through, *, source, competition, team, opponent=None, l
                         "score": list(score), "venue_for_team": venue})
     return {**evidence, "kind": "head_to_head" if opponent_key is not None else "recent_form",
             "team": names[team_key], "opponent": names.get(opponent_key), "matches": results,
+            "since_source_date": since.isoformat() if since else None,
             "matching_results": len(selected), "sample_limit": limit,
+            "period_totals": _totals(period["home"] + period["away"]),
+            "period_home": _totals(period["home"]), "period_away": _totals(period["away"]),
             "sample_totals": _totals(buckets["home"] + buckets["away"]),
             "sample_home": _totals(buckets["home"]), "sample_away": _totals(buckets["away"]),
             "limits": "Source-calendar date only; same-date matches may not be in kickoff order. "
-                      "Descriptive snapshot sample, not an inference about players or causes."}
+                      "Exclusion counts cover the snapshot through the end date. Period totals include all "
+                      "matching results; sample totals describe returned matches only. No causal inference."}
 
 
 def main():
@@ -138,11 +152,14 @@ def main():
     parser.add_argument("--through", required=True, type=date.fromisoformat)
     parser.add_argument("--source-zone", default="Europe/London")
     parser.add_argument("--team")
+    parser.add_argument("--since", type=date.fromisoformat, help="Inclusive first source-calendar date for team form")
     parser.add_argument("--opponent")
     parser.add_argument("--limit", type=int, default=5)
     args = parser.parse_args()
     if args.opponent is not None and args.team is None:
         parser.error("--opponent requires --team")
+    if args.since is not None and args.team is None:
+        parser.error("--since requires --team")
     try:
         with args.data.open("rb") as handle:
             data = handle.read(5_000_001)
@@ -152,7 +169,7 @@ def main():
         metadata = {"source": args.source, "competition": args.competition}
         if args.team is not None:
             output = team_report(matches, args.through, team=args.team, opponent=args.opponent,
-                                 limit=args.limit, **metadata)
+                                 limit=args.limit, since=args.since, **metadata)
         else:
             output = season_table(matches, args.through, **metadata)
     except (ValueError, OSError, TypeError, KeyError, AttributeError) as exc:

@@ -105,6 +105,20 @@ class TestGitBallMcp(unittest.TestCase):
         self.assertFalse(form["live"])
         self.assertTrue(form["synthetic"])
 
+    def test_analytics_window_on_actual_stdio(self):
+        common = {"through": "2025-08-17", "team": "Arsenal"}
+        messages = self.responses(*INIT, rpc(2, "tools/list"),
+            tool(3, "report_team_form", {**common, "since": "2025-08-17", "limit": 1}),
+            tool(4, "report_team_form", {**common, "since": "2025-08-18"}))
+        form_schema = next(s for s in messages[1]["result"]["tools"] if s["name"] == "report_team_form")
+        self.assertIn("since", form_schema["inputSchema"]["properties"])
+        form = messages[2]["result"]["structuredContent"]
+        self.assertEqual(form["since_source_date"], "2025-08-17")
+        self.assertEqual(form["through_source_date"], "2025-08-17")
+        self.assertEqual(form["period_away"]["won"], 1)
+        self.assertFalse(form["live"])
+        self.assertTrue(messages[3]["result"]["isError"])
+
     def test_analytics_uses_source_date_and_replay_bound(self):
         interim = run(*INIT, tool(2, "compute_standings", {"through": "2025-08-17"}),
                       extra=("--as-of", "2025-08-16T18:00:00+01:00", "--timezone", "Pacific/Auckland"))

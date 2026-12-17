@@ -85,6 +85,14 @@ class Alerts:
                            (provider, match_id, provider, match_id))
             return changed
 
+    def followed_matches(self, provider, destination, limit=11):
+        """Read a single transport/chat/topic; not a global subscription list."""
+        with closing(self._db()) as db:
+            return [r[0] for r in db.execute(
+                'SELECT match_id FROM subscriptions WHERE provider=? AND platform=? '
+                'AND chat_id=? AND topic_id=? ORDER BY match_id LIMIT ?',
+                (provider, destination.platform, destination.chat_id, destination.topic_id, limit))]
+
     def watched(self):
         """Unique provider/match identities to poll regardless of fan-out."""
         with closing(self._db()) as db:

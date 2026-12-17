@@ -51,6 +51,20 @@ can be enabled by the operator for addressed DMs only. They are off by default.
 
 Run `npm test` for offline boundary and Python subprocess tests. Pinned package import and required exports were verified without opening a connection. Live protocol compatibility and end-to-end behavior in a consenting group still require separate qualification.
 
+## Follow a scheduled match
+
+With a local alert outbox and the deployment's OpenLigaDB round snapshot configured
+under `bundesliga_cache`, try “follow Bayern München” or “follow Bayern München vs
+Dortmund”. GitBall only offers upcoming exact-name matches from the recent
+OpenLigaDB snapshot. It does not infer an alias or auto-subscribe by name. Reply
+with an explicit code, for example “follow #42”. Try `/follows` to see this chat's
+followed codes or “unfollow #42” to remove one; removal still works offline.
+
+In an addressed group, only explicitly configured `alert_admins` can list,
+add or remove the group's follows. Direct chat follows are separate. A missing,
+stale, conflicting or wrong-provider snapshot blocks new follows. “Follow” means
+opt in to the local outbox pilot; Baileys does not send those alerts yet.
+
 ## Offline subscription and notification rehearsal
 
 The following test invokes the real local chat gateway and the separate **offline-only**

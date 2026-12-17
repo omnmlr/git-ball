@@ -1,0 +1,11 @@
+[Unit]
+Description=Check whether GitBall's provider poll is due
+
+[Timer]
+OnCalendar=*-*-* *:*:00/30
+AccuracySec=5s
+Persistent=false
+Unit=gitball-openligadb.service
+
+[Install]
+WantedBy=timers.target

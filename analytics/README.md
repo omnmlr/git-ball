@@ -18,4 +18,49 @@ The data come from the [public-domain OpenFootball dataset](https://github.com/o
 - **Protocol:** 2022–23 warm-up. Predict each subsequent match before using results from that date; update from completed matches on earlier dataset dates only. The model updates online during evaluation. The full historical archive was fetched in one snapshot; this is not a point-in-time reconstruction of when a revision became available.
 - **Scores:** average negative log probability of the actual result and unscaled multiclass Brier score; lower is better. The model improved average log loss from 1.074952 to 0.995302 and Brier from 0.650941 to 0.594086 across 1,140 games, with direction consistent in each season and gains shrinking in later seasons. Exact results are in `results.txt`. This is an exploratory chronological holdout, not a preregistered or independent validation.
 
-**What remains.** No market baseline, no separate calibration or significance test, no other leagues, no roster/rest/competition inputs, equal weight per historical game, and no modelling of correlated scorelines. A next experiment should compare against a stronger Elo baseline on unseen competitions or seasons, add chronological calibration and block-wise uncertainty, and consider low-score corrections such as [Dixon–Coles](https://doi.org/10.1111/1467-9876.00065). Do not infer player quality or tactical causes from team results.
+**What remains.** The stronger baseline, descriptive calibration and block sensitivity checks below extend the original experiment, but there is no formal significance test or independent holdout league. Roster/rest inputs, correlated scores and low-score adjustments such as [Dixon–Coles](https://doi.org/10.1111/1467-9876.00065) remain untested. Do not infer player quality or tactical causes from team results.
+
+## Stronger baseline and calibration checks
+
+```sh
+(cd analytics && sha256sum -c SHA256SUMS)  # from the repository root
+python3 analytics/reliability.py > /tmp/gitball-reliability.json
+```
+
+The same 1,140 matches now also have an Elo-style challenger with a
+[Davidson draw term](https://doi.org/10.1080/01621459.1970.10481082).
+For home strength ratio `s = 10**((home Elo + 65 − away Elo) / 400)`,
+normalize weights `[s, ν√s, 1]`. Derive `ν = 2d/(1−d)` from the preceding
+league draw rate, smoothed with a 3-in-12 prior. Clubs start at 1,500;
+use K=20 and adjust against predicted win plus half the draw probability.
+Constants are fixed, not selected by optimizing scores in this experiment. All
+models predict a date's fixtures before updating on any of that day's scores;
+those updates carry forward with no season reset. The original evaluation output
+is unchanged. No odds, player data or retrospectively known lineup features are used.
+
+| Model | 2023/24 log | 2024/25 log | 2025/26 log | Overall log | Overall Brier |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| League frequency | 1.05663 | 1.08432 | 1.08391 | 1.07495 | .65094 |
+| Elo–Davidson | .96673 | **.99691** | **1.02672** | .99679 | .59458 |
+| Goal Poisson | **.95401** | 1.00273 | 1.02917 | **.99530** | **.59409** |
+
+Lower is better. Reporting both models matters: Poisson beats Elo on
+2023/24 but trails it in the other two seasons. Paired season-stratified
+resampling of fixed 28-day blocks (11 per season, 3,000 repetitions, seed 5375)
+gives Poisson minus Elo log loss **−.00148** (sampled percentile range
+**−.01114 to +.00891**) and Brier **−.00049** (**−.00644 to +.00580**).
+Both beat the weak league baseline in this sample, but the small pooled
+difference isn't convincing evidence for choosing Poisson over Elo.
+These are sensitivity ranges conditional on observed forecasts, not fitted
+model confidence intervals: the models are not retrained in each resample,
+team/season dependencies can extend beyond 28 days, and only one league is tested.
+
+JSON includes per-class reliability bins with counts, mean forecast and observed
+frequency. For example, across 295 matches in Poisson's lowest draw band,
+its average draw probability was 16.50% versus 21.69% observed; the
+.20–.40 band averaged 23.42% versus 25.44% observed across 845 matches.
+Bins are descriptive and sample-size dependent, not post-hoc calibration or a
+deployment threshold. The archive is a later snapshot, not proof of exactly
+what was published on each prediction date. Use unseen competitions and
+point-in-time archive vintages before qualifying a consumer forecast. This is
+research only; no forecast is surfaced to a bot or production user.

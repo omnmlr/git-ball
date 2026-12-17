@@ -79,3 +79,59 @@ Run local fixture checks with:
 
 No raw dataset rows are included in the repository. This CLI is not a
 deployed MCP tool, a paid-service feed, or a claim of current coverage.
+
+## Compact operator rollup
+
+Build the index once on a machine with the pinned event and player inputs.
+Run comparisons later without the 30 MB archive or an internet connection:
+
+    python3 analytics/player_rollup.py build --events /path/events_World_Cup.json --players /path/players.json --out /private/gitball-worldcup2018.json
+    python3 analytics/player_rollup.py compare --index /private/gitball-worldcup2018.json "L. Messi" "Cristiano Ronaldo"
+
+Both commands preserve the archived scope, collection revisions and input
+SHA-256 pins, CC BY attribution, and distinction between provider-tagged
+actions and official stats. The index has 602 event-bearing players,
+1,759 normalized name aliases, and no event rows, chat data, secrets,
+birthdates, nationalities, or player metadata beyond names/IDs. Do not
+commit it or the source data to GitBall. If distributing derived totals,
+retain their attribution and scope. Regenerate only after validating new
+source bytes and changing the schema/content pins deliberately.
+
+The index is a JSON versioned object with schema, generated_at and content.
+Content holds archive/provenance, stats and normalized alias-to-ID lists.
+Its canonical content digest is pinned by this release; malformed,
+duplicate-key, oversized (> 420,000 bytes), modified and unknown-format
+index files are rejected. Independently, generated_at must be canonical UTC
+seconds between archive publication and the current operator clock. That
+timestamp is build bookkeeping, not source freshness, and is deliberately
+not covered by the pinned content digest. A failed build leaves the last
+valid index in place. Configure an operator-owned, preferably read-only
+path for consumers; don't accept an index path, URL or bytes from an
+untrusted chat argument.
+
+Consumer code can import analytics.player_rollup.load_rollup, load the
+verified index once at startup, and call its compare method with two to
+four strings (names or IDs). The method returns a new source-aware report
+and adds rollup_generated_at as an informational field. Unknown or
+ambiguous players still fail closed. Pin the filename and keep this
+integration opt-in; this PR does not change any deployed transport or
+connect an MCP tool.
+
+### Actual local qualification
+
+On the genuine pinned archive, a four-player comparison (Messi, Ronaldo,
+Kane and Modrić) matched the full archived CLI in *every* JSON field
+except the index's added generation timestamp. Index file size was
+203,266 bytes. A separate five-process Linux rehearsal measured:
+
+| Operation | Median wall time | Mean child CPU time | Peak child RSS |
+| --- | ---: | ---: | ---: |
+| Build from JSON archive | 693 ms | 688 ms | 241,280 KiB |
+| Compare two players from full archive | 832 ms | 818 ms | 247,960 KiB |
+| Cold compare via verified index | 34 ms | 33 ms | 15,212 KiB |
+
+These include process startup, local cached files, and JSON validation.
+They are not cloud, concurrent-load, or network latency measurements.
+Build offline where memory allows; only read the compact index on a
+small service host. CI uses separate synthetic events; no licensed source
+data is needed to run its parity, schema, clock and tampering tests.

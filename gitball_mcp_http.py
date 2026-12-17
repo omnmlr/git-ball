@@ -1,12 +1,14 @@
 """Private, explicit IPv4-loopback MCP Streamable HTTP transport for GitBall."""
 import argparse
-from contextlib import suppress
+from contextlib import contextmanager, suppress
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 import json
 import re
 import secrets
+import signal
+import socket
 import sys
-from threading import BoundedSemaphore, Lock
+from threading import BoundedSemaphore, Lock, Timer
 from time import monotonic
 
 from gitball_mcp import MAX_LINE, VERSIONS, ProtocolSession, reply, snapshot_arguments, snapshot_from_args
@@ -16,25 +18,78 @@ HTTP_VERSIONS = VERSIONS[:-1]  # The old HTTP+SSE transport is not implemented.
 MAX_SESSIONS = 32
 SESSION_SECONDS = 600
 MAX_HANDLERS = 8
+REQUEST_SECONDS = 5.0
+MAX_HEADERS = 16 * 1024
+MAX_RESPONSE = 256 * 1024
 TOKEN = re.compile(r"[A-Za-z0-9_-]{43}")
+
+
+class HeaderLimit(ValueError):
+    """Request line and headers exceeded their shared budget."""
+
+
+class HeaderReader:
+    """Count bytes consumed by request/header readline calls, not body reads."""
+
+    def __init__(self, stream):
+        self.stream = stream
+        self.remaining = MAX_HEADERS
+
+    def readline(self, size=-1):
+        cap = self.remaining + 1
+        data = self.stream.readline(cap if size < 0 else min(size, cap))
+        self.remaining -= len(data)
+        if self.remaining < 0:
+            raise HeaderLimit
+        return data
+
+    def read(self, size):
+        return self.stream.read(size)
+
+    def close(self):
+        self.stream.close()
+
+
+def stop_io(request):
+    # Safe to call concurrently or after normal closure.
+    with suppress(OSError):
+        request.shutdown(socket.SHUT_RDWR)
 
 
 class PrivateServer(ThreadingHTTPServer):
     allow_reuse_address = True
     request_queue_size = 8
+    daemon_threads = False
+    block_on_close = True
 
-    def __init__(self, port, snapshot, now=monotonic):
+    def __init__(self, port, snapshot, now=monotonic, *, request_seconds=REQUEST_SECONDS):
         self.snapshot = snapshot
         self.now = now
         self.sessions = {}
         self.lock = Lock()
         self.slots = BoundedSemaphore(MAX_HANDLERS)
+        self.request_seconds = request_seconds
+        self.active = {}
+        self.active_lock = Lock()
+        self.closing = False
         # Deliberately not configurable beyond the port. No proxy trust.
         super().__init__(("127.0.0.1", port), PrivateHandler)
         self.authority = "127.0.0.1:" + str(self.server_port)
 
-    def start_session(self, request):
-        with self.lock:
+    @contextmanager
+    def state(self, deadline):
+        remaining = deadline - monotonic()
+        if remaining <= 0 or not self.lock.acquire(timeout=remaining):
+            raise TimeoutError("Request deadline")
+        try:
+            if monotonic() >= deadline or self.closing:
+                raise TimeoutError("Request deadline or service shutdown")
+            yield
+        finally:
+            self.lock.release()
+
+    def start_session(self, request, deadline):
+        with self.state(deadline):
             now = self.now()
             for token, (_, expiry) in list(self.sessions.items()):
                 if expiry <= now:
@@ -49,9 +104,9 @@ class PrivateServer(ThreadingHTTPServer):
             self.sessions[token] = (state, now + SESSION_SECONDS)
             return token, response
 
-    def existing(self, token, version, request=None, end=False):
+    def existing(self, token, version, deadline, request=None, end=False):
         # Serialize one local snapshot operation at a time to bound CPU and work.
-        with self.lock:
+        with self.state(deadline):
             row = self.sessions.get(token)
             now = self.now()
             if row is None or row[1] <= now:
@@ -68,20 +123,52 @@ class PrivateServer(ThreadingHTTPServer):
             return (202, None) if result is None else (200, result)
 
     def process_request(self, request, client_address):
-        if not self.slots.acquire(blocking=False):
+        with self.active_lock:
+            admitted = not self.closing and self.slots.acquire(blocking=False)
+            if admitted:
+                self.active[request] = monotonic() + self.request_seconds
+        if not admitted:
             self.shutdown_request(request)
             return
         try:
             super().process_request(request, client_address)
         except BaseException:
-            self.slots.release()
+            self.release(request)
             raise
 
-    def process_request_thread(self, request, client_address):
-        try:
-            super().process_request_thread(request, client_address)
-        finally:
+    def deadline(self, request):
+        with self.active_lock:
+            return self.active[request]
+
+    def release(self, request):
+        with self.active_lock:
+            self.active.pop(request)
             self.slots.release()
+
+    def process_request_thread(self, request, client_address):
+        # Per-operation socket timeout alone is not an end-to-end bound. Shut
+        # down the descriptor at the absolute deadline so reads/writes unblock.
+        timer = Timer(max(0, self.deadline(request) - monotonic()), stop_io, (request,))
+        try:
+            timer.start()
+            super().process_request_thread(request, client_address)
+        except BaseException:
+            self.shutdown_request(request)
+            raise
+        finally:
+            timer.cancel()
+            if timer.ident is not None:
+                timer.join()
+            self.release(request)
+
+    def server_close(self):
+        with self.active_lock:
+            self.closing = True
+            sockets = tuple(self.active)
+        for request in sockets:
+            stop_io(request)
+        # ThreadingMixIn joins non-daemon handlers after their I/O is released.
+        super().server_close()
 
     def handle_error(self, request, client_address):
         # Deliberately do not log inputs, headers or client-specific tracebacks.
@@ -92,7 +179,23 @@ class PrivateHandler(BaseHTTPRequestHandler):
     protocol_version = "HTTP/1.1"
     server_version = "GitBall"
     sys_version = ""
-    timeout = 5
+    timeout = REQUEST_SECONDS
+
+    def setup(self):
+        super().setup()
+        self.deadline = self.server.deadline(self.request)
+        self.rfile = HeaderReader(self.rfile)
+
+    def handle_one_request(self):
+        try:
+            super().handle_one_request()
+        except HeaderLimit:
+            # A long request line can fail before BaseHTTPRequestHandler has
+            # initialized its status-line state. Don't include the raw line.
+            self.request_version = self.protocol_version
+            self.requestline = ""
+            self.command = None
+            self.respond(431)
 
     def log_message(self, fmt, *args):
         pass
@@ -102,9 +205,15 @@ class PrivateHandler(BaseHTTPRequestHandler):
         return False
 
     def respond(self, code, body=None, **headers):
+        self.close_connection = True
+        if monotonic() >= self.deadline:
+            return
         data = (json.dumps(body, ensure_ascii=False, separators=(",", ":")).encode("utf-8")
                 if body is not None else b"")
-        self.close_connection = True
+        if len(data) > MAX_RESPONSE:
+            code, data, headers = 503, b"", {}
+        if monotonic() >= self.deadline:
+            return
         try:
             self.send_response(code)
             self.send_header("Connection", "close")
@@ -156,7 +265,7 @@ class PrivateHandler(BaseHTTPRequestHandler):
             return
         pair = self.session_values()
         if pair is not None:
-            code, _ = self.server.existing(*pair, end=True)
+            code, _ = self.server.existing(*pair, self.deadline, end=True)
             self.respond(code)
 
     def do_POST(self):
@@ -195,7 +304,7 @@ class PrivateHandler(BaseHTTPRequestHandler):
             if "Mcp-Session-Id" in self.headers or "id" not in req:
                 self.respond(400)
                 return
-            token, response = self.server.start_session(req)
+            token, response = self.server.start_session(req, self.deadline)
             if token:
                 self.respond(200, response, Mcp_Session_Id=token)
             elif response:
@@ -205,8 +314,31 @@ class PrivateHandler(BaseHTTPRequestHandler):
             return
         pair = self.session_values()
         if pair is not None:
-            code, response = self.server.existing(*pair, request=req)
+            code, response = self.server.existing(*pair, self.deadline, request=req)
             self.respond(code, response)
+
+
+def serve_cli(server):
+    """Stop admission on terminal interrupt or external SIGTERM, then close I/O."""
+    stopped = False
+
+    def stop(*_):
+        nonlocal stopped
+        stopped = True
+
+    signals = (signal.SIGINT, signal.SIGTERM)
+    before = {sig: signal.signal(sig, stop) for sig in signals}
+    server.timeout = 0.2
+    try:
+        print(f"GitBall listening on http://{server.authority}/mcp (private loopback only)",
+              file=sys.stderr, flush=True)
+        while not stopped:
+            server.handle_request()
+    finally:
+        # Keep signal handling installed while aborting open I/O and joining.
+        server.server_close()
+        for sig, handler in before.items():
+            signal.signal(sig, handler)
 
 
 def main():
@@ -219,9 +351,7 @@ def main():
     snapshot = snapshot_from_args(parser, args)
     try:
         with PrivateServer(args.port, snapshot) as server:
-            print(f"GitBall listening on http://{server.authority}/mcp (private loopback only)", file=sys.stderr, flush=True)
-            with suppress(KeyboardInterrupt):
-                server.serve_forever()
+            serve_cli(server)
     except OSError:
         parser.exit(2, "Could not bind the requested loopback port. Check it locally.\n")
 

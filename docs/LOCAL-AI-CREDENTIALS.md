@@ -20,6 +20,28 @@ change. Never silently route to a paid model. The local route uses
 [Ollama's OpenAI-compatible protocol](https://docs.ollama.com/api/openai-compatibility)
 on loopback; it does not start, install, or download any model.
 
+## Verify offline Ollama before enabling
+
+A loopback address is not proof of local inference: Ollama can forward to
+cloud-hosted models. Local selection stays off until the trusted deployment
+operator explicitly sets offline_ollama_attested=True in its own call code
+(not in user settings). Before attesting:
+
+1. Disable cloud models and web search using OLLAMA_NO_CLOUD=1 on the Ollama
+   service, or disable_ollama_cloud=true in its server.json. Restart that
+   service and confirm the startup log says Ollama cloud disabled: true.
+2. Confirm the listener is on loopback, the allowed model is already
+   installed from a trusted source, and outbound network access is blocked
+   for the Ollama service (including proxies and IPv6), while loopback remains
+   reachable. Validate the chosen model against benign synthetic input with
+   this isolation active. Do not rely on a name check alone.
+3. If any check fails, the host changes, or egress/cloud access is reopened,
+   remove the attestation and use Sports Only until reverified.
+
+See [Ollama's cloud-disable instructions](https://docs.ollama.com/faq#how-do-i-disable-ollamas-cloud-features).
+GitBall rejects recognizable cloud refs as an extra safeguard. The boolean
+is an operator policy gate, not a runtime attestation or a network sandbox.
+
 ## Local, operator-owned configuration
 
 Pass only a reference to LocalAISettings.parse, not a key. Example JSON:

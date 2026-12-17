@@ -118,8 +118,21 @@ class LocalAI(unittest.TestCase):
 
     def test_local_model_uses_operator_allowlist_and_no_key(self):
         model = LocalAISettings.parse({"mode": "full-ai", "provider": "local", "model": "sports-test:v1"})
-        self.assertIsNone(self.respond(model, approved_local_models=("another",)))
-        self.assertIsNone(self.respond(model, approved_local_models="sports-test:v1-and-other"))
+        self.assertIsNone(self.respond(model, approved_local_models=("sports-test:v1",)))
+        self.assertIsNone(self.respond(model, approved_local_models=("sports-test:v1",),
+                                       offline_ollama_attested="yes"))
+        self.assertEqual(self.respond(model, deterministic_answer=lambda: "Full time"), "Full time")
+        self.assertIsNone(self.respond(model, approved_local_models=("another",),
+                                       offline_ollama_attested=True))
+        self.assertIsNone(self.respond(model, approved_local_models="sports-test:v1-and-other",
+                                       offline_ollama_attested=True))
         self.assertIs(self.respond(model, approved_local_models=("sports-test:v1",),
-                                   remote_opt_in=False), self.evidence)
+                                   offline_ollama_attested=True, remote_opt_in=False), self.evidence)
         self.factory.assert_called_once_with("local", "sports-test:v1", None)
+
+
+    def test_recognizable_cloud_only_refs_rejected(self):
+        for model in ("gpt-oss:120b-cloud", "family:cloud", "CLOUD/model",
+                      "registry.example.cloud/model", "https://example.test/model"):
+            with self.assertRaises(ValueError):
+                LocalAISettings.parse({"mode": "minimal-ai", "provider": "local", "model": model})

@@ -13,6 +13,7 @@ _MODES = {"sports-only", "minimal-ai", "full-ai"}
 _ENV = re.compile(r"GITBALL_AI_KEY_[A-Z0-9_]{1,60}\Z")
 _BASENAME = re.compile(r"[a-zA-Z0-9_-][a-zA-Z0-9_.-]{0,79}\Z")
 _MODEL = re.compile(r"[a-zA-Z0-9_.:/-]{1,100}\Z")
+_CLOUD_MODEL = re.compile(r"(?:^|[._:/-])cloud(?:$|[._:/-])", re.IGNORECASE)
 _KEY = re.compile(r"[a-zA-Z0-9._~-]{8,512}\Z")
 
 
@@ -48,7 +49,8 @@ class LocalAISettings:
                 raise ValueError("Sports Only must not configure an AI provider.")
         elif self.provider == "local":
             if (not isinstance(self.model, str) or _MODEL.fullmatch(self.model) is None
-                    or self.credential is not None):
+                    or _CLOUD_MODEL.search(self.model) is not None
+                    or "://" in self.model or self.credential is not None):
                 raise ValueError("Use an approved local model without a hosted credential.")
         elif (self.mode != "minimal-ai" or self.provider != "openrouter-free"
               or self.model != "openrouter/free" or not isinstance(self.credential, CredentialRef)):
@@ -109,7 +111,7 @@ def _read_key(ref, root, environ):
 
 def answer_local(question, candidates, settings, quota, *, deterministic_answer,
                  operator_enabled=False, user_opt_in=False, public_evidence=False,
-                 remote_opt_in=False,
+                 remote_opt_in=False, offline_ollama_attested=False,
                  approved_local_models=(), credential_root=None, environ=None,
                  provider_factory=ChatCompletion):
     """Run deterministic sports first and only then consider an explicitly enabled AI.
@@ -117,7 +119,9 @@ def answer_local(question, candidates, settings, quota, *, deterministic_answer,
     Configuration is operator-owned, not a bot argument. Provider and key
     objects are kept only for this call. None means the normal no-answer
     path after a deterministic miss; rendering and preferences remain with
-    the caller. This module does not expose a CLI or a hosted settings route.
+    the caller. A trusted operator must attest to verified offline Ollama; a
+    loopback HTTP address alone cannot establish that it never forwards.
+    This module does not expose a CLI or a hosted settings route.
     """
     normal = deterministic_answer()
     if normal is not None:
@@ -128,7 +132,8 @@ def answer_local(question, candidates, settings, quota, *, deterministic_answer,
         return None
     key = None
     if settings.provider == "local":
-        if (not isinstance(approved_local_models, (tuple, list, frozenset, set))
+        if (offline_ollama_attested is not True
+                or not isinstance(approved_local_models, (tuple, list, frozenset, set))
                 or settings.model not in approved_local_models):
             return None
     else:

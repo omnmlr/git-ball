@@ -126,6 +126,28 @@ class Alerts:
                 'INSERT INTO notice(sub,seq,home,away,kind,observed_at) SELECT id,?,?,?,?,? FROM subscriptions '
                 'WHERE provider=? AND match_id=?', (ob.sequence, ob.home, ob.away, kind, when, *key)).rowcount
 
+    def openligadb_subscriber_cutoff(self):
+        """Capture the extant subscription IDs before a provider download."""
+        with closing(self._db()) as db:
+            return db.execute("SELECT coalesce(max(id), 0) FROM subscriptions "
+                              "WHERE provider='openligadb'").fetchone()[0]
+
+    def enqueue_openligadb_final(self, match_id, sequence, score, cutoff, observed_at):
+        """Record one authoritative unfinished-to-final transition and its eligible fanout."""
+        with closing(self._db()) as db, db:
+            db.execute('BEGIN IMMEDIATE')
+            db.execute("CREATE TABLE IF NOT EXISTS openligadb_final_receipts "
+                       "(match_id TEXT PRIMARY KEY NOT NULL)")
+            first = db.execute("INSERT OR IGNORE INTO openligadb_final_receipts VALUES (?)",
+                               (match_id,)).rowcount
+            if not first:
+                return 0
+            return db.execute(
+                "INSERT OR IGNORE INTO notice(sub,seq,home,away,kind,observed_at) "
+                "SELECT id,?,?,?,'fulltime',? FROM subscriptions "
+                "WHERE provider='openligadb' AND match_id=? AND id<=?",
+                (sequence, *score, observed_at, match_id, cutoff)).rowcount
+
     def claim(self, now, lease_seconds=60, *, platform=None, max_age=None, allowed_chats=None):
         """Lease oldest sendable row. Delivery is at-least-once, not exactly once.
 

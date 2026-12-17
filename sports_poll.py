@@ -23,6 +23,7 @@ GAP = 60
 IDLE = 8 * 60 * 60
 ACTIVE_BEFORE = timedelta(minutes=15)
 ACTIVE_AFTER = timedelta(hours=3)
+FINAL_BASELINE_MAX_AGE = timedelta(hours=4)
 
 
 @dataclass(frozen=True)
@@ -177,14 +178,20 @@ class RoundPoll:
                       checked_at TEXT, stale INTEGER NOT NULL DEFAULT 0);
                 """)
                 with db:
+                    db.execute("BEGIN IMMEDIATE")
+                    fields = {r[1] for r in db.execute("PRAGMA table_info(openligadb_poll)")}
+                    if "pending_final" not in fields:
+                        db.execute("ALTER TABLE openligadb_poll ADD COLUMN "
+                                   "pending_final INTEGER NOT NULL DEFAULT 0")
                     db.execute("INSERT OR IGNORE INTO openligadb_poll(pk,selector) VALUES(1,?)",
                                (self.round.key,))
                 row = self._row(db)
                 if row["selector"] != self.round.key:
                     raise ValueError("State belongs to another round; use the documented handover.")
                 now = self.clock()
+                count = 0
                 if now.timestamp() >= row["next_at"]:
-                    result = self._contact(db, row, now)
+                    result, count = self._contact(db, row, now, alerts)
                 else:
                     result = "deferred"
                 row = self._row(db)
@@ -196,13 +203,13 @@ class RoundPoll:
                     "matchday": self.round.matchday, "provider": "openligadb",
                 }
                 write_cache(cache, payload)
-                return result, apply(snapshot, alerts) if alerts and not snapshot.stale else 0
+                return result, count + (apply(snapshot, alerts) if alerts and not snapshot.stale else 0)
 
     @staticmethod
     def _row(db):
         return db.execute("SELECT * FROM openligadb_poll WHERE pk=1").fetchone()
 
-    def _contact(self, db, row, now):
+    def _contact(self, db, row, now, alerts):
         pause = self.jitter()
         if not 3 <= pause <= 30:
             raise ValueError("Polling jitter must be between 3 and 30 seconds.")
@@ -213,9 +220,11 @@ class RoundPoll:
         if row["pending"] is None:
             reserve = max(reserve, interval(old, now))
         with db:
-            db.execute("UPDATE openligadb_poll SET next_at=?, stale=1 WHERE pk=1",
+            db.execute("UPDATE openligadb_poll SET next_at=?, stale=1, pending_final=0 WHERE pk=1",
                        (now.timestamp() + reserve + pause,))
         kind = "snapshot" if row["pending"] is not None else "probe"
+        cutoff = (alerts.openligadb_subscriber_cutoff() if alerts and kind == "snapshot"
+                  and row["pending_final"] else 0)
         try:
             result = self.read(kind, self.round)
             if kind == "snapshot":
@@ -230,7 +239,7 @@ class RoundPoll:
             with db:
                 db.execute("UPDATE openligadb_poll SET next_at=?, failures=? WHERE pk=1",
                            (ended.timestamp() + wait + pause, min(12, row["failures"] + 1)))
-            return "provider-unavailable"
+            return "provider-unavailable", 0
         ended = self.clock()
         if kind == "probe":
             changed = token != row["applied"] or old is None
@@ -238,20 +247,48 @@ class RoundPoll:
             with db:
                 db.execute(
                     "UPDATE openligadb_poll SET next_at=?, failures=0, pending=?, "
-                    "checked_at=?, stale=? WHERE pk=1",
+                    "checked_at=?, stale=?, pending_final=? WHERE pk=1",
                     (ended.timestamp() + wait + pause, token if changed else None,
                      row["checked_at"] if changed else ended.isoformat(),
-                     1 if changed else 0),
+                     int(changed), int(changed and old is not None and not old.stale)),
                 )
-            return "change-detected" if changed else "unchanged"
+            return ("change-detected" if changed else "unchanged"), 0
         snapshot = Snapshot(ended, matches)
+        count = 0
+        if cutoff:
+            # The outbox receipt and its fanout commit together, before the snapshot.
+            # If interrupted, retry cannot backfill this result to newer subscribers.
+            checked = as_utc(row["checked_at"])
+            if timedelta(0) <= ended - checked <= FINAL_BASELINE_MAX_AGE:
+                for match in new_finals(old.matches, matches, checked, ended):
+                    count += alerts.enqueue_openligadb_final(
+                        str(match.match_id), version(match), match.score, cutoff,
+                        int(ended.timestamp()),
+                    )
         with db:
             db.execute("UPDATE openligadb_poll SET next_at=?, failures=0, pending=NULL, "
                        "applied=?, matches=?, observed_at=?, checked_at=?, stale=0 WHERE pk=1",
                        (ended.timestamp() + interval(snapshot, ended) + pause, row["pending"],
                         encode([asdict(match) for match in matches]), ended.isoformat(),
                         ended.isoformat()))
-        return "snapshot"
+        return "snapshot", count
+
+
+def new_finals(baseline, matches, checked, observed):
+    old = {match.match_id: match for match in baseline}
+    for match in matches:
+        prior = old.get(match.match_id)
+        if (prior and prior.status != "finished"
+                and (prior.home, prior.away, prior.kickoff) == (match.home, match.away, match.kickoff)
+                and match.status == "finished" and match.score is not None
+                and match.source_updated_at is not None
+                and observed - match.kickoff <= FINAL_BASELINE_MAX_AGE
+                and max(checked, match.kickoff) < match.source_updated_at <= observed):
+            yield match
+
+
+def version(match):
+    return int(match.source_updated_at.timestamp() * 1_000_000)
 
 
 def apply(snapshot, alerts):
@@ -261,12 +298,13 @@ def apply(snapshot, alerts):
     count = 0
     for match in snapshot.matches:
         # Final results only. No guessed in-play scores, events or chronology.
-        if str(match.match_id) in ids and match.score and match.source_updated_at:
+        if (str(match.match_id) in ids and match.score and match.source_updated_at
+                and match.kickoff < match.source_updated_at <= snapshot.observed_at):
             count += alerts.apply_observation(Observation(
                 "openligadb", str(match.match_id),
-                int(match.source_updated_at.timestamp() * 1_000_000),
+                version(match),
                 *match.score,
-            ))
+            ), observed_at=int(snapshot.observed_at.timestamp()))
     return count
 
 

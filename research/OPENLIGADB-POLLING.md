@@ -15,7 +15,14 @@ email, and one explicit season start year and Bundesliga matchday:
 
 Optionally pass --alerts-db to connect the local outbox. Only confirmed
 full-time score versions with explicitly zoned provider modification times
-may reach the outbox. No network messaging is done.
+may reach the outbox. A full-time notice requires a recently verified
+unfinished snapshot of the same fixture and a later, explicitly zoned result
+timestamp observed after kickoff. Initial archives, missing timestamps,
+interrupted updates, and stale baselines do not establish a transition.
+Only subscriptions present before the result download and still enabled at
+enqueue are eligible. Replays cannot backfill the notice to new subscribers.
+The adapter does not infer VAR or send decreasing-score corrections.
+No network messaging is done.
 
 Use a local timer, e.g. every 30 seconds, with one persistent local SQLite
 state on one host. Timer invocations are not API calls. One due run makes

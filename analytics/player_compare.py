@@ -134,10 +134,10 @@ class Counts:
                 "assist_tags": self.assist_tags}
 
 
-def compare(events, players, selectors, *, coverage=(EXPECTED_EVENTS, EXPECTED_MATCHES)):
-    if (len(events) != coverage[0] or not 1 <= len(players) <= 10_000 or
-            not 2 <= len(selectors) <= 4):
-        raise ValueError("Unexpected archive size or comparison needs two to four players.")
+def aggregate_archive(events, players, *, coverage=(EXPECTED_EVENTS, EXPECTED_MATCHES)):
+    """Return canonical event-bearing player summaries and exact-name aliases."""
+    if len(events) != coverage[0] or not 1 <= len(players) <= 10_000:
+        raise ValueError("Unexpected archive size.")
     match_ids, event_ids = set(), set()
     counts = defaultdict(Counts)
     for event in events:
@@ -160,10 +160,38 @@ def compare(events, players, selectors, *, coverage=(EXPECTED_EVENTS, EXPECTED_M
     if len(match_ids) != coverage[1]:
         raise ValueError("Unexpected match coverage.")
     names, aliases = lookup_players(players, counts)
+    return {player: counts[player].report(player, name) for player, name in names.items()}, aliases
+
+
+def select_players(stats, aliases, selectors):
+    if not isinstance(selectors, (tuple, list)) or not 2 <= len(selectors) <= 4 or not all(
+            isinstance(query, str) for query in selectors):
+        raise ValueError("Choose two to four players.")
+    names = {player: row["player"] for player, row in stats.items()}
     resolved = [resolve(query, names, aliases) for query in selectors]
     if len(set(resolved)) != len(resolved):
         raise ValueError("Choose different players for a comparison.")
-    return [counts[player].report(player, names[player]) for player in resolved]
+    return [dict(stats[player]) for player in resolved]
+
+
+def compare(events, players, selectors, *, coverage=(EXPECTED_EVENTS, EXPECTED_MATCHES)):
+    stats, aliases = aggregate_archive(events, players, coverage=coverage)
+    return select_players(stats, aliases, selectors)
+
+
+def historical_report(rows):
+    return {
+        "competition": "Men's FIFA World Cup", "year": 2018, "snapshot": "historical",
+        "archive_coverage": {"matches": EXPECTED_MATCHES, "event_rows": EXPECTED_EVENTS},
+        "players": rows,
+        "archive_sha256": {"events": sorted(EVENT_DIGESTS), "players": sorted(PLAYER_DIGESTS)},
+        "scope": "Wyscout-tagged in-match actions, not official totals; extra time included, shootouts excluded. "
+                 "No physical minutes, appearances without events, per-90, xG or player ratings.",
+        "sources": {"attribution": "Pappalardo and Massucco (2019), Wyscout-collected data; "
+                                   "aggregated by GitBall",
+                    "events": EVENTS_URL, "players": PLAYERS_URL,
+                    "collection": COLLECTION_URL, "paper": PAPER_URL, "license": LICENSE_URL},
+    }
 
 
 def main(argv=None):
@@ -180,17 +208,7 @@ def main(argv=None):
         rows = compare(events, players, args.player)
     except (OSError, KeyError, ValueError, TypeError, RecursionError) as exc:
         parser.exit(2, f"Historical comparison unavailable: {exc}\n")
-    print(json.dumps({
-        "competition": "Men's FIFA World Cup", "year": 2018, "snapshot": "historical",
-        "archive_coverage": {"matches": EXPECTED_MATCHES, "event_rows": EXPECTED_EVENTS},
-        "players": rows,
-        "scope": "Recorded in-match actions only; extra time included, shootouts excluded. "
-                 "No physical minutes, appearances without events, per-90, xG or player ratings.",
-        "sources": {"attribution": "Pappalardo and Massucco (2019), Wyscout-collected data; "
-                                   "aggregated by GitBall",
-                    "events": EVENTS_URL, "players": PLAYERS_URL,
-                    "collection": COLLECTION_URL, "paper": PAPER_URL, "license": LICENSE_URL},
-    }, indent=2, ensure_ascii=False))
+    print(json.dumps(historical_report(rows), indent=2, ensure_ascii=False))
     return 0
 
 

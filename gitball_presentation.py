@@ -92,6 +92,21 @@ class ViewingListing:
     source_url: str
     verified_at: datetime
     expires_at: datetime
+    enabled: bool = True
+
+    def status(self, at: datetime) -> str:
+        if at.tzinfo is None or at.utcoffset() is None:
+            raise ValueError("timezone required")
+        if not self.enabled:
+            return "disabled"
+        if at < self.verified_at:
+            return "not-yet-in-window"
+        if at >= self.expires_at:
+            return "expired"
+        return "active"
+
+
+VIEWING_MAX_BYTES = 131072
 
 
 class ViewingRegistry:
@@ -102,9 +117,19 @@ class ViewingRegistry:
     @classmethod
     def load(cls, path: str | Path):
         # Atomic file replacement by the operator prevents partial reload reads.
+        return cls.parse(cls.read_raw(path))
+
+    @staticmethod
+    def read_raw(path: str | Path):
         with Path(path).open("rb") as handle:
-            raw = handle.read(131073)
-        if len(raw) > 131072:
+            raw = handle.read(VIEWING_MAX_BYTES + 1)
+        if len(raw) > VIEWING_MAX_BYTES:
+            raise ValueError("viewing registry exceeds size limit")
+        return raw
+
+    @classmethod
+    def parse(cls, raw: bytes):
+        if len(raw) > VIEWING_MAX_BYTES:
             raise ValueError("viewing registry exceeds size limit")
         doc = json.loads(raw)
         if not isinstance(doc, dict) or not isinstance(doc.get("entries"), list):
@@ -117,10 +142,13 @@ class ViewingRegistry:
         for row in doc["entries"]:
             if not isinstance(row, dict):
                 raise ValueError("expected viewing listing object")
+            enabled = row.get("enabled", True)
+            if type(enabled) is not bool:
+                raise ValueError("listing enabled must be a boolean")
             listing = ViewingListing(_text(row.get("fixture_id"), 150), _country(row.get("country")),
                 _text(row.get("service"), 80), _https(row.get("watch_url"), tuple(hosts)),
                 _https(row.get("source_url"), tuple(hosts)), _time(row.get("verified_at")),
-                _time(row.get("expires_at")))
+                _time(row.get("expires_at")), enabled)
             key = (listing.fixture_id, listing.country, listing.service)
             if key in seen or listing.verified_at >= listing.expires_at:
                 raise ValueError("duplicate listing or invalid review window")
@@ -128,10 +156,14 @@ class ViewingRegistry:
             entries.append(listing)
         return cls(tuple(entries))
 
+    @property
+    def entries(self):
+        return self._entries
+
     def lookup(self, fixture_id, country, *, now=None):
         country = _country(country)
         at = now if now is not None else datetime.now(timezone.utc)
-        if at.tzinfo is None:
+        if at.tzinfo is None or at.utcoffset() is None:
             raise ValueError("timezone required")
         return tuple(e for e in self._entries if e.fixture_id == fixture_id and
-                     e.country == country and e.verified_at <= at < e.expires_at)
+                     e.country == country and e.status(at) == "active")

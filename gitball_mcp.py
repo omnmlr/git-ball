@@ -48,9 +48,10 @@ TOOLS = [
          "Not the official league table: no deductions or competition-specific tie-breaks.",
          {"through": DATE, **PAGE}, ["through"]),
     tool("report_team_form", "Report recent completed matches for a named team, optionally versus "
-         "one opponent, plus sample totals and home/away splits. Use full names from the snapshot. "
+         "one opponent, with optional inclusive source-calendar start date, period totals and a bounded "
+         "recent-match sample. Use full names from the snapshot. "
          "Not a prediction or player comparison.",
-         {"through": DATE, "team": PART["team"], "opponent": PART["team"],
+         {"through": DATE, "since": DATE, "team": PART["team"], "opponent": PART["team"],
           "limit": {"type": "integer", "minimum": 1, "maximum": 20, "default": 5}},
          ["through", "team"]),
 ]
@@ -145,7 +146,8 @@ class Snapshot:
                 if "opponent" in args and not clean(args["opponent"], 120):
                     raise ValueError("Provide the opponent's full name, or omit opponent.")
                 result = team_report(matches, through, team=args["team"], opponent=args.get("opponent"),
-                                     limit=limit, **evidence)
+                                     limit=limit, since=as_date(args["since"]) if "since" in args else None,
+                                     **evidence)
             return {**meta, **result, "requested_through": requested.isoformat(),
                     "source_timezone": str(self.source_zone)}
         today = as_of.astimezone(self.zone).date()

@@ -418,9 +418,11 @@ def _openligadb_follow_options(cfg, now):
             return None
         seen, candidates = set(), []
         for row in rows:
-            match_id = row["match_id"]
-            if not isinstance(match_id, str) or not MATCH_CODE.fullmatch(match_id) or match_id.startswith("#"):
+            # RoundPoll's cache serializes Match.match_id as a JSON integer.
+            raw_id = row["match_id"]
+            if type(raw_id) is not int or not 1 <= raw_id < 10**16:
                 return None
+            match_id = str(raw_id)
             if match_id in seen:
                 return None
             seen.add(match_id)

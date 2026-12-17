@@ -17,7 +17,7 @@ sys.path.insert(0, str(ROOT))
 from gitball_gateway import response
 
 CLOCK = datetime(2025, 8, 16, 18, tzinfo=timezone.utc)
-QUERIES = ("Who dey play on 2025-08-16?", "Results on 2025-08-15")
+QUERIES = ("Who dey play on 2025-08-16?", "Results on 2025-08-16")
 SOURCE = "Source: synthetic benchmark"
 
 
@@ -46,7 +46,8 @@ def measure(users, workers, noisy, state):
             start = time.perf_counter_ns()
             try:
                 answer = response(event, config, CLOCK)
-                outcome = "served" if SOURCE in answer else "throttled" if not answer else "unexpected"
+                expected = "Arsenal vs Everton" if index % 2 == 0 else "Aston Villa 0–0 Newcastle United"
+                outcome = "served" if SOURCE in answer and expected in answer else "throttled" if not answer else "unexpected"
             except (OSError, sqlite3.Error, ValueError):
                 outcome = "error"
             latency = (time.perf_counter_ns() - start) / 1_000_000

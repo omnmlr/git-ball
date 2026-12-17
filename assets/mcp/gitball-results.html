@@ -161,7 +161,12 @@ button:focus-visible,ol:focus-visible{outline:2px solid var(--accent);outline-of
       pending = undefined;
       page = undefined;
       args = safeInput(m.params?.arguments);
-      controls();
+      get('scope').textContent = 'Snapshot · Not live';
+      get('facts').textContent = '';
+      get('source').textContent = '';
+      get('matches').replaceChildren();
+      get('matches').hidden = true;
+      failure('Loading results…');
     } else if (m.id === undefined && m.method === 'ui/notifications/tool-result') {
       show(m.params);
     } else if (m.id === undefined && m.method === 'ui/notifications/host-context-changed') {

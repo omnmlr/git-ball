@@ -36,8 +36,9 @@ try {
     width:innerWidth,scroll:document.documentElement.scrollWidth,
     theme:document.documentElement.dataset.theme,rows:q('matches').innerText,
     scope:q('scope').innerText,status:q('status').innerText,
+    source:q('source').innerText,hidden:q('matches').hidden,controlsHidden:q('controls').hidden,
   });
-  let first,second,finished=false;
+  let first,second,back,finished=false;
   const watch=new MutationObserver(()=>{
     if(finished)return;
     const s=q('status').textContent;
@@ -45,9 +46,12 @@ try {
       first=state();q('next').click();
     }else if(first&&!second&&s==='2–2 of 2 recorded results'){
       second=state();q('previous').click();
-    }else if(second&&s==='1–1 of 2 recorded results'){
+    }else if(second&&!back&&s==='1–1 of 2 recorded results'){
+      back=state();
+      parent.postMessage({nextQueryPlease:true},'*');
+    }else if(back&&s==='Loading results…'){
       finished=true;watch.disconnect();
-      parent.postMessage({report:[first,second,state()]},'*');
+      parent.postMessage({report:[first,second,back,state()]},'*');
     }
   });
   watch.observe(q('status'),{childList:true});
@@ -71,6 +75,7 @@ addEventListener('message',async e=>{
     const r=await fetch('/page',{method:'POST',body:JSON.stringify(v.params)}).then(r=>r.json());
     send({id:v.id,result:r});
   }
+  if(v?.nextQueryPlease===true)send({method:'ui/notifications/tool-input',params:{arguments:{date_from:'2025-09-01',date_to:'2025-09-01'}}});
   if(Array.isArray(v?.report))document.body.dataset.report=JSON.stringify(v.report);
 });
 frame.srcdoc=${quote(resource.text.replace('</body>',probe+'</body>'))};
@@ -106,7 +111,7 @@ document.body.append(frame);
     });
     const attr=output.match(/data-report="([^"]+)"/)?.[1];
     assert.ok(attr,'Iframe did not report both pagination actions.');
-    const [first,second,back]=JSON.parse(attr.replaceAll('&quot;','"').replaceAll('&amp;','&'));
+    const [first,second,back,waiting]=JSON.parse(attr.replaceAll('&quot;','"').replaceAll('&amp;','&'));
     for(const s of [first,second,back]){
       assert.equal(s.width,width);assert.ok(s.scroll<=width);assert.equal(s.theme,theme);
       assert.equal(s.scope,'Demo data · Not live');
@@ -114,6 +119,11 @@ document.body.append(frame);
     assert.match(first.rows,/Aston Villa/);
     assert.match(second.rows,/Manchester United/);
     assert.deepEqual(back,first);
+    assert.equal(waiting.rows,'');
+    assert.equal(waiting.source,'');
+    assert.equal(waiting.hidden,true);
+    assert.equal(waiting.controlsHidden,true);
+    assert.equal(waiting.status,'Loading results…');
     assert.deepEqual(offsets.slice(start),[1,0]);
     console.log(`GitBall results card: ${width}px ${theme}, next + previous with real MCP tool calls`);
   }

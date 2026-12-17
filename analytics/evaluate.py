@@ -55,16 +55,16 @@ def score(p, y):
     return (-math.log(p[y]), sum((v - (i == y)) ** 2 for i, v in enumerate(p)))
 
 
-def evaluate(games):
+def prediction_rows(games):
+    """Yield dated out-of-sample distributions before updating on that date."""
     hist = Counter()
     goals = [0, 0]
     team = defaultdict(lambda: [0, 0.0, 0.0])  # games, goals for and against, venue-normalized
-    rows = defaultdict(list)
     for _, batch in itertools.groupby(games, key=lambda g: g[0]):
         batch = list(batch)  # no same-day information enters the forecasts
         n = sum(hist.values())
         means = [(goals[0] + 15) / (n + 10), (goals[1] + 12) / (n + 10)]
-        for _, season, h, a, x, y in batch:
+        for day, season, h, a, x, y in batch:
             if season == 0:
                 continue
             hp, ap = team[h], team[a]
@@ -74,7 +74,7 @@ def evaluate(games):
             model = distribution(means[0] * ha * ad, means[1] * aa * hd)
             base = [(hist[i] + 1) / (n + 3) for i in range(3)]
             result = outcome(x, y)
-            rows[SEASONS[season]].append(score(base, result) + score(model, result))
+            yield day, season, h, a, result, base, model
         for _, _, h, a, x, y in batch:
             hist[outcome(x, y)] += 1
             goals[0] += x
@@ -84,6 +84,12 @@ def evaluate(games):
                 stats[0] += 1
                 stats[1] += gf
                 stats[2] += ga
+
+
+def evaluate(games):
+    rows = defaultdict(list)
+    for _, season, _, _, result, base, model in prediction_rows(games):
+        rows[SEASONS[season]].append(score(base, result) + score(model, result))
     return rows
 
 

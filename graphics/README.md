@@ -62,3 +62,7 @@ svg = render_card({
 - `matchday` takes 1–6 `matches` for the given date. `standings` takes 1–8 `standings` rows in their independently established order, with `team`, `played`, `goal_difference` and `points`. `first_rank` (default 1) makes a later page explicit. The renderer neither calculates standings nor applies competition tie-breaks or sanctions.
 - `data_mode` is `historical`, `synthetic`, or `snapshot`. Snapshots require an offset-aware ISO timestamp in `observed_at` and say “Not live”. The operator must verify source rights, status, coverage and freshness independently. Lineups, cards, goals and transfers aren't inferred.
 - Inputs are bounded; text is escaped and long visible names are shortened on the artwork while preserved in the SVG's accessible description. Cache exact SVG bytes by a hash if useful. Don't treat SVG availability as proof that a particular chat client can display it inline.
+
+## From a football archive
+
+[Select an exact recorded result](../docs/ARCHIVE-RESULT-CARD.md) and generate its SVG directly, without hand-assembling renderer JSON. A source-labelled text fallback is also available.

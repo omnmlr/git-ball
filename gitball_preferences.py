@@ -19,6 +19,9 @@ AI_MODES = ("sports-only", "minimal-ai", "full-ai")
 ROLE_NAMES = frozenset(("member", "admin"))
 REVISION = re.compile(r"[0-9a-f]{32}")
 UNSET = object()
+DM_EVENT = re.compile(r"[A-Za-z0-9_-]{1,128}\Z", re.ASCII)
+DM_PAST_SECONDS = 120
+DM_FUTURE_SECONDS = 15
 APPLICATION_ID = 0x47425031  # "GBP1", GitBall Preferences v1
 SCHEMA_VERSION = 1
 SQLITE_HEADER = b"SQLite format 3\0"
@@ -26,6 +29,10 @@ SQLITE_HEADER = b"SQLite format 3\0"
 
 class PreferenceConflict(RuntimeError):
     """Re-read current preferences before retrying a stale mutation."""
+
+
+class PreferenceReplay(RuntimeError):
+    """A mutable DM command was old, already accepted, or out of order."""
 
 
 def _text(value, max_chars, max_bytes):
@@ -254,6 +261,71 @@ class PreferenceStore:
                 (key, json.dumps(teams, ensure_ascii=False), mode, revision),
             )
         return Preferences(scope, teams, mode, revision)
+
+    def update_whatsapp_favorites(self, actor, *, expected_revision, favorite_teams,
+                                  event_id, occurred_at, received_at, delete_empty=False):
+        """Mutate only the favorites for a trusted WhatsApp DM and fence replays.
+
+        Message IDs and timestamps must be supplied by the verified transport,
+        not extracted from message text or accepted from a public caller.
+        Equal-second mutations are ambiguous and rejected, even if IDs differ.
+        """
+        scope = "user"
+        key = self._scope_key(actor, scope)
+        expected = _revision(expected_revision)
+        teams = _teams(favorite_teams)
+        if actor.platform != "whatsapp" or actor.group is not None or actor.group_role is not None:
+            raise PermissionError("A verified private WhatsApp actor is required.")
+        if (not isinstance(event_id, str) or DM_EVENT.fullmatch(event_id) is None
+                or any(type(n) is not int or not 0 <= n <= 2**62 for n in (occurred_at, received_at))
+                or type(delete_empty) is not bool or (delete_empty and teams)):
+            raise ValueError("Invalid adapter mutation metadata.")
+        receipt = hmac.new(self._key, b"gitball-favorites-receipt:v1\0" + key.encode("ascii")
+                           + b"\0" + event_id.encode("ascii"), hashlib.sha256).hexdigest()
+        expiry = occurred_at + DM_PAST_SECONDS
+        with self._connect(write=True) as db:
+            # Execute DDL transactionally; executescript would commit early.
+            db.execute("CREATE TABLE IF NOT EXISTS favorite_dm_clock "
+                       "(singleton INTEGER PRIMARY KEY CHECK(singleton=1), received INTEGER NOT NULL)")
+            db.execute("CREATE TABLE IF NOT EXISTS favorite_dm_order "
+                       "(scoped_key TEXT PRIMARY KEY, occurred INTEGER NOT NULL, expires INTEGER NOT NULL)")
+            db.execute("CREATE TABLE IF NOT EXISTS favorite_dm_receipt "
+                       "(digest TEXT PRIMARY KEY, expires INTEGER NOT NULL)")
+            db.execute("CREATE INDEX IF NOT EXISTS favorite_dm_order_expires ON favorite_dm_order(expires)")
+            db.execute("CREATE INDEX IF NOT EXISTS favorite_dm_receipt_expires ON favorite_dm_receipt(expires)")
+            floor = db.execute("SELECT received FROM favorite_dm_clock WHERE singleton=1").fetchone()
+            wall = max(received_at, floor[0] if floor else 0)
+            if expiry < wall or occurred_at > received_at + DM_FUTURE_SECONDS:
+                raise PreferenceReplay("Send a fresh private command.")
+            old = self._read(db, key, scope)
+            if old.revision != expected:
+                raise PreferenceConflict("Preferences changed; re-read and retry.")
+            db.execute("DELETE FROM favorite_dm_order WHERE expires < ?", (wall,))
+            db.execute("DELETE FROM favorite_dm_receipt WHERE expires < ?", (wall,))
+            prior = db.execute("SELECT occurred FROM favorite_dm_order WHERE scoped_key=?", (key,)).fetchone()
+            seen = db.execute("SELECT 1 FROM favorite_dm_receipt WHERE digest=?", (receipt,)).fetchone()
+            if seen is not None or (prior is not None and occurred_at <= prior[0]):
+                raise PreferenceReplay("Send a fresh private command.")
+            db.execute("INSERT INTO favorite_dm_clock VALUES (1,?) ON CONFLICT(singleton) "
+                       "DO UPDATE SET received=excluded.received", (wall,))
+            db.execute("INSERT INTO favorite_dm_order VALUES (?,?,?) ON CONFLICT(scoped_key) "
+                       "DO UPDATE SET occurred=excluded.occurred, expires=excluded.expires", (key, occurred_at, expiry))
+            db.execute("INSERT INTO favorite_dm_receipt VALUES (?,?)", (receipt, expiry))
+            if delete_empty and old.ai_mode == "sports-only":
+                db.execute("DELETE FROM preferences WHERE scoped_key=?", (key,))
+                return Preferences(scope)
+            if teams == old.favorite_teams:
+                return old
+            revision = secrets.token_hex(16)
+            db.execute(
+                """INSERT INTO preferences(scoped_key, favorite_teams, ai_mode, revision)
+                   VALUES (?, ?, ?, ?)
+                   ON CONFLICT(scoped_key) DO UPDATE SET favorite_teams=excluded.favorite_teams,
+                       revision=excluded.revision""",
+                (key, json.dumps(teams, ensure_ascii=False), old.ai_mode, revision),
+            )
+            return Preferences(scope, teams, old.ai_mode, revision)
+
 
     def delete(self, actor, scope, *, expected_revision):
         key = self._scope_key(actor, scope, admin=True)

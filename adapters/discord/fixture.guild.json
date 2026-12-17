@@ -1,0 +1,11 @@
+{
+  "type": 2,
+  "guild_id": "1000",
+  "channel_id": "1001",
+  "member": {"user": {"id": "1002"}},
+  "data": {
+    "type": 1,
+    "name": "gitball",
+    "options": [{"type": 3, "name": "ask", "value": "Who dey play today?"}]
+  }
+}

@@ -1,0 +1,14 @@
+{
+  "name": "gitball",
+  "description": "Ask GitBall about football",
+  "type": 1,
+  "options": [
+    {
+      "name": "ask",
+      "description": "Ask about fixtures, finished results, or a supported league",
+      "type": 3,
+      "required": true,
+      "max_length": 1000
+    }
+  ]
+}

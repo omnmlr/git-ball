@@ -148,8 +148,8 @@ def _favorites_store(reference):
     return PreferenceStore(path.parent / private["database"], read_key_file(path.parent / private["key_file"]))
 
 
-def _chat_favorites(command, event, cfg):
-    from gitball_preferences import Actor, PreferenceConflict
+def _chat_favorites(command, event, cfg, now):
+    from gitball_preferences import Actor, DM_EVENT, PreferenceConflict, PreferenceReplay
 
     if event.get("scope") != "direct":
         return "Use a private message to manage your own favorites."
@@ -161,11 +161,16 @@ def _chat_favorites(command, event, cfg):
     if not cfg.get("favorites_config"):
         return "Private favorites are not enabled in this chat."
     action = (command or "").casefold()
+    mutation = action not in ("", "export")
+    event_id, event_at = event.get("whatsapp_event_id"), event.get("whatsapp_event_at")
+    if mutation and (not isinstance(event_id, str) or DM_EVENT.fullmatch(event_id) is None
+                     or type(event_at) is not int or event_at < 0):
+        return "Send a new /favorites command from your verified private chat."
     # Save only an exact, unambiguous club from the configured public
     # snapshot; unknown text (including pasted credentials) is not echoed
     # or stored. Control words are commands, not team names.
     team = None
-    if action not in ("", "clear", "delete", "export"):
+    if mutation and action not in ("clear", "delete"):
         if len(command) > 80 or any(unicodedata.category(ch)[0] == "C" for ch in command):
             return "Use /favorites followed by one team from this football feed."
         try:
@@ -187,19 +192,20 @@ def _chat_favorites(command, event, cfg):
             if not current.favorite_teams:
                 return "No favorite teams saved. Try /favorites Arsenal."
             return "Your favorite teams:\n" + "\n".join("• " + item for item in current.favorite_teams)
+        mutation_fields = dict(expected_revision=current.revision, event_id=event_id,
+                               occurred_at=event_at, received_at=int(now.timestamp()))
         if action in ("clear", "delete"):
-            if current.ai_mode == "sports-only":
-                store.delete(identity, "user", expected_revision=current.revision)
-            else:
-                store.update(identity, "user", expected_revision=current.revision, favorite_teams=())
+            store.update_whatsapp_favorites(identity, favorite_teams=(), delete_empty=True, **mutation_fields)
             return "Cleared your saved favorite teams on this GitBall instance."
         if any(name.casefold() == team.casefold() for name in current.favorite_teams):
+            store.update_whatsapp_favorites(identity, favorite_teams=current.favorite_teams, **mutation_fields)
             return "That team is already in your favorites."
         if len(current.favorite_teams) >= 10:
             return "You can save up to 10 teams. Use /favorites clear to start over."
-        store.update(identity, "user", expected_revision=current.revision,
-                     favorite_teams=(*current.favorite_teams, team))
+        store.update_whatsapp_favorites(identity, favorite_teams=(*current.favorite_teams, team), **mutation_fields)
         return "Saved " + team + " to your private favorites."
+    except PreferenceReplay:
+        return "No change. Please send a fresh /favorites command."
     except PreferenceConflict:
         return "Your favorites changed. Send /favorites to review them, then retry if needed."
     except (OSError, sqlite3.Error, TypeError, ValueError, RecursionError):
@@ -293,7 +299,7 @@ def response(event, cfg, now=None):
     if not allow(cfg["quota_db"], quota, now.timestamp()):
         return ""  # No spam amplification under quota exhaustion.
     if favorites := FAVORITES_REQUEST.fullmatch(raw):
-        return _chat_favorites(favorites[1], event, cfg)
+        return _chat_favorites(favorites[1], event, cfg, now)
     if re.fullmatch(r"/?(?:support|github|star)", raw, re.I):
         return "💜 *Support GitBall*\nIf GitBall helps, a GitHub star is appreciated:\n" + cfg["repo_url"]
     if re.fullmatch(r"/?(?:help|start|hi|hello|hey|how far|wetin you fit do)[?!]?", raw, re.I):

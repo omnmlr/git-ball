@@ -9,6 +9,7 @@ must normalize official corrections into observations with correction=True.
 from dataclasses import dataclass
 from contextlib import closing
 import sqlite3
+from time import time
 from uuid import uuid4
 
 
@@ -49,9 +50,14 @@ class Alerts:
                   id INTEGER PRIMARY KEY AUTOINCREMENT,
                   sub INTEGER NOT NULL REFERENCES subscriptions(id) ON DELETE CASCADE,
                   seq INTEGER NOT NULL, home INTEGER NOT NULL, away INTEGER NOT NULL,
-                  kind TEXT NOT NULL, lease_until INTEGER, receipt TEXT,
+                  kind TEXT NOT NULL, lease_until INTEGER, receipt TEXT, observed_at INTEGER,
                   UNIQUE(sub, seq));
             """)
+            # Serialize upgrades when the HTTP-free gateway and dispatcher start together.
+            db.execute('BEGIN IMMEDIATE')
+            fields = {row[1] for row in db.execute('PRAGMA table_info(notice)')}
+            if 'observed_at' not in fields:
+                db.execute('ALTER TABLE notice ADD COLUMN observed_at INTEGER')
 
     def _db(self):
         db = sqlite3.connect(self.path)
@@ -85,7 +91,7 @@ class Alerts:
             return [tuple(r) for r in db.execute(
                 'SELECT DISTINCT provider,match_id FROM subscriptions ORDER BY provider,match_id')]
 
-    def apply_observation(self, ob):
+    def apply_observation(self, ob, *, observed_at=None):
         """Returns enqueued delivery count. Ignore duplicate/stale observations.
 
         First observation is a baseline, not a score alert. Declines require an
@@ -96,6 +102,9 @@ class Alerts:
         """
         if any(type(n) is not int or not 0 <= n <= 2**63-1 for n in (ob.sequence, ob.home, ob.away)):
             raise ValueError('Invalid sequence or score.')
+        when = int(time()) if observed_at is None else observed_at
+        if type(when) is not int or not 0 <= when <= 2**63-1:
+            raise ValueError('Invalid observation timestamp.')
         key = (ob.provider, ob.match_id)
         if not all(isinstance(x, str) and 0 < len(x) <= 200 for x in key):
             raise ValueError('Invalid score source identity.')
@@ -114,29 +123,53 @@ class Alerts:
                 return 0
             kind = 'correction' if ob.correction else 'score_update'
             return db.execute(
-                'INSERT INTO notice(sub,seq,home,away,kind) SELECT id,?,?,?,? FROM subscriptions '
-                'WHERE provider=? AND match_id=?', (ob.sequence, ob.home, ob.away, kind, *key)).rowcount
+                'INSERT INTO notice(sub,seq,home,away,kind,observed_at) SELECT id,?,?,?,?,? FROM subscriptions '
+                'WHERE provider=? AND match_id=?', (ob.sequence, ob.home, ob.away, kind, when, *key)).rowcount
 
-    def claim(self, now, lease_seconds=60):
+    def claim(self, now, lease_seconds=60, *, platform=None, max_age=None, allowed_chats=None):
         """Lease oldest sendable row. Delivery is at-least-once, not exactly once.
 
         A crashed transport can leave ambiguous sends. Integrators should use
         the stable notice id as an idempotency key when supported. Use explicit
         timeouts shorter than leases and do not claim more than you can send.
+        When set, platform limits both leases and pruning to that transport.
+        max_age opts into dropping unknown-age or expired rows (not active leases).
         """
         if type(lease_seconds) is not int or lease_seconds <= 0:
             raise ValueError('A positive lease duration is required.')
+        if platform is not None and (not isinstance(platform, str) or not 0 < len(platform) <= 200):
+            raise ValueError('Invalid platform.')
+        if max_age is not None and (type(max_age) is not int or max_age <= 0 or platform is None
+                                    or type(now) is not int or now < 0):
+            raise ValueError('Expiry requires a platform and a nonnegative clock.')
+        if allowed_chats is not None and (platform is None or not isinstance(allowed_chats, tuple)
+                or not 1 <= len(allowed_chats) <= 100
+                or any(not isinstance(chat, str) or not 0 < len(chat) <= 200 for chat in allowed_chats)):
+            raise ValueError('An exact, bounded chat allowlist requires a platform.')
+        platform_filter = '' if platform is None else 'AND s.platform=?'
+        args = () if platform is None else (platform,)
+        if allowed_chats is not None:
+            fields = ','.join('?' for _ in allowed_chats)
+            platform_filter += f" AND s.chat_id IN ({fields}) AND s.topic_id=''"
+            args += allowed_chats
+
         with closing(self._db()) as db, db:
             db.execute('BEGIN IMMEDIATE')
-            row = db.execute("""
-                SELECT n.id, n.seq, n.home, n.away, n.kind, s.provider, s.match_id,
+            if max_age is not None:
+                db.execute(f"""
+                    DELETE FROM notice WHERE (lease_until IS NULL OR lease_until <= ?)
+                      AND (observed_at IS NULL OR observed_at < ?)
+                      AND sub IN (SELECT s.id FROM subscriptions s WHERE 1=1 {platform_filter})
+                """, (now, now - max_age, *args))
+            row = db.execute(f"""
+                SELECT n.id, n.seq, n.home, n.away, n.kind, n.observed_at, s.provider, s.match_id,
                        s.platform, s.chat_id, s.topic_id
                 FROM notice n JOIN subscriptions s ON s.id=n.sub
-                WHERE (n.lease_until IS NULL OR n.lease_until <= ?)
+                WHERE (n.lease_until IS NULL OR n.lease_until <= ?) {platform_filter}
                   AND NOT EXISTS (SELECT 1 FROM notice earlier
                                   WHERE earlier.sub=n.sub AND earlier.id<n.id)
                 ORDER BY n.id LIMIT 1
-            """, (now,)).fetchone()
+            """, (now, *args)).fetchone()
             if row is None:
                 return None
             token = uuid4().hex

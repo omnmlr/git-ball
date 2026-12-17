@@ -472,11 +472,27 @@ def response(event, cfg, now=None):
         if not claim:
             return "Quote a claim like: 2025-08-15 Liverpool FC 4–2 AFC Bournemouth. Only dated full-time scores are supported."
         day, home, a, b, away = claim.groups()
-        for date, _, team1, team2, score in matches:
-            if date.isoformat() == day and score and team1.casefold() == home.strip().casefold() and team2.casefold() == away.strip().casefold():
-                conclusion = "✅ Matches the source." if tuple(score) == (int(a), int(b)) else "❌ The source gives a different score."
-                return f'{conclusion}\n{team1} {score[0]}–{score[1]} {team2} (FT)\nSource: {cfg.get("source", "local snapshot")}'
-        return "I couldn’t verify that exact fixture in the configured snapshot."
+        source = cfg.get("source", "local snapshot")
+        caveat = f"Source: {source} (configured snapshot, not live)."
+        try:
+            claimed_day = date.fromisoformat(day)
+        except ValueError:
+            return "That date is invalid. Use YYYY-MM-DD."
+        home_key, away_key = home.strip().casefold(), away.strip().casefold()
+        evidence = None
+        for match_day, _, team1, team2, score in matches:
+            if (match_day != claimed_day or score is None or
+                    (team1.casefold(), team2.casefold()) != (home_key, away_key)):
+                continue
+            if evidence is None:
+                evidence = (team1, team2, score)
+            elif score != evidence[2]:
+                return f"I can’t verify that claim: the snapshot gives conflicting full-time scores.\n{caveat}"
+        if evidence is None:
+            return f"I couldn’t verify that exact fixture in the configured snapshot.\n{caveat}"
+        team1, team2, score = evidence
+        conclusion = "✅ Matches the source." if score == [int(a), int(b)] else "❌ The source gives a different score."
+        return f"{conclusion}\n{team1} {score[0]}–{score[1]} {team2} (FT)\n{caveat}"
     line = reply(raw, matches, now, ZoneInfo(cfg.get("timezone", "Africa/Lagos")), cfg.get("source", "local snapshot"))
     if "\nSource:" in line:
         home = cfg.get("home_url", cfg["repo_url"])

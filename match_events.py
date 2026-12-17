@@ -14,7 +14,13 @@ MAX_SEQUENCE = 1024
 IDENTIFIER = re.compile(r"[A-Za-z0-9][A-Za-z0-9._:/-]{0,159}", re.ASCII)
 ZONED = re.compile(r"[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}"
                    r"(?:\.[0-9]{1,6})?(?:Z|[+-](?:0[0-9]|1[0-4]):[0-5][0-9])", re.ASCII)
-KINDS = {"kickoff", "goal", "halftime", "second_half_kickoff", "fulltime", "goal_overturned"}
+KINDS = {
+    "kickoff", "goal", "halftime", "second_half_kickoff", "fulltime", "goal_overturned",
+    "red_card", "postponed", "rescheduled", "abandoned",
+}
+EXTRA_FIELDS = {"goal": {"side"}, "red_card": {"side"}, "goal_overturned": {"corrects_sequence"},
+                "rescheduled": {"scheduled_kickoff"}}
+IN_PROGRESS = {"first_half", "halftime", "second_half"}
 BASE_FIELDS = {"provider", "match_id", "source_ref", "sequence", "event_time", "observed_at", "kind", "score"}
 
 
@@ -39,7 +45,7 @@ def event(value):
     kind = value.get("kind")
     if not isinstance(kind, str) or kind not in KINDS:
         raise ReplayError("Unsupported event kind.")
-    extras = {"side"} if kind == "goal" else {"corrects_sequence"} if kind == "goal_overturned" else set()
+    extras = EXTRA_FIELDS.get(kind, set())
     if value.keys() != BASE_FIELDS | extras:
         raise ReplayError("Unexpected or missing event fields.")
     for key in ("provider", "match_id", "source_ref"):
@@ -51,13 +57,17 @@ def event(value):
     score = value["score"]
     if not isinstance(score, list) or len(score) != 2 or any(type(n) is not int or not 0 <= n <= 99 for n in score):
         raise ReplayError("Expected [home, away] score.")
-    if kind == "goal" and value["side"] not in ("home", "away"):
-        raise ReplayError("A goal must name the scoring side supplied by the source.")
+    if kind in ("goal", "red_card") and value["side"] not in ("home", "away"):
+        raise ReplayError("A goal or red card must name the side supplied by the source.")
     if kind == "goal_overturned":
         target = value["corrects_sequence"]
         if type(target) is not int or not 1 <= target < seq:
             raise ReplayError("A correction must reference an earlier goal sequence.")
     e = dict(value, score=list(score), event_time=utc(value["event_time"]), observed_at=utc(value["observed_at"]))
+    if kind == "rescheduled":
+        e["scheduled_kickoff"] = utc(value["scheduled_kickoff"])
+        if e["scheduled_kickoff"] <= e["event_time"]:
+            raise ReplayError("A rescheduling decision must give a later planned kickoff.")
     if e["event_time"] > e["observed_at"]:
         raise ReplayError("Event time cannot be after the observation time.")
     return e
@@ -120,7 +130,11 @@ def _phase_and_score(db, key, e, prior, phase):
     kind = e["kind"]
     earlier_score = prior["score"] if prior else [0, 0]
     expected = list(earlier_score)
-    if kind == "kickoff" and phase is None:
+    if kind == "postponed" and phase in (None, "scheduled"):
+        next_phase = "postponed"
+    elif kind == "rescheduled" and phase == "postponed":
+        next_phase = "scheduled"
+    elif kind == "kickoff" and phase in (None, "scheduled"):
         next_phase = "first_half"
     elif kind == "halftime" and phase == "first_half":
         next_phase = "halftime"
@@ -128,6 +142,10 @@ def _phase_and_score(db, key, e, prior, phase):
         next_phase = "second_half"
     elif kind == "fulltime" and phase == "second_half":
         next_phase = "fulltime"
+    elif kind == "abandoned" and phase in IN_PROGRESS:
+        next_phase = "abandoned"
+    elif kind == "red_card" and phase in IN_PROGRESS:
+        next_phase = phase
     elif kind == "goal" and phase in ("first_half", "second_half"):
         next_phase = phase
         expected[0 if e["side"] == "home" else 1] += 1

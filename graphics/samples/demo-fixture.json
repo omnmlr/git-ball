@@ -1,0 +1,8 @@
+{
+  "kind": "match",
+  "competition": "Trophy Series",
+  "date": "2026-12-17",
+  "data_mode": "synthetic",
+  "source": "GitBall demonstration fixture",
+  "match": {"home": "Union Park", "away": "Lake Rovers", "kickoff": "20:00 WAT"}
+}

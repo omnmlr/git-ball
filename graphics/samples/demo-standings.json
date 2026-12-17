@@ -1,0 +1,15 @@
+{
+  "kind": "standings",
+  "competition": "Trophy Series",
+  "date": "2026-12-17",
+  "data_mode": "synthetic",
+  "source": "GitBall demonstration table",
+  "standings": [
+    {"team": "Harbour City", "played": 8, "goal_difference": 8, "points": 19},
+    {"team": "Grove Athletic", "played": 8, "goal_difference": 6, "points": 17},
+    {"team": "Northbridge", "played": 8, "goal_difference": 4, "points": 14},
+    {"team": "Lake Rovers", "played": 8, "goal_difference": 1, "points": 12},
+    {"team": "Pinewood Town", "played": 8, "goal_difference": -2, "points": 10},
+    {"team": "Union Park", "played": 8, "goal_difference": -8, "points": 5}
+  ]
+}

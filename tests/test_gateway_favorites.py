@@ -174,3 +174,53 @@ class PrivateFavorites(unittest.TestCase):
             db.execute("DROP TRIGGER fail_add")
         self.assertEqual(("Arsenal",), prefs.update_whatsapp_favorites(
             owner, favorite_teams=["Arsenal"], **common).favorite_teams)
+
+    def test_private_digest_merges_multiple_favorites_and_marks_stale_timezone(self):
+        source = self.root / "yesterday-source.json"
+        moved = {"date": "2025-08-16", "time": "23:30", "team1": "Arsenal", "team2": "Everton",
+                 "score": {"ft": [2, 1]}}
+        source.write_text(json.dumps({"observed_at": "2025-08-17T12:00:00Z",
+                                      "checked_at": "2025-08-17T12:01:00Z",
+                                      "matches": [moved, moved, dict(moved, time="23:30", score=None),
+                        {"date": "2025-08-17", "time": "14:00", "team1": "Everton", "team2": "Chelsea"},
+                        {"date": "2025-08-17", "time": "15:00", "team1": "Newcastle", "team2": "Liverpool",
+                         "score": [8, 9]}]}))
+        self.config.write_text(json.dumps(self.cfg | {"data": str(source), "source_zone": "UTC"}))
+        self.assertIn("No favorite teams saved", self.invoke("/myfixtures 2025-08-17"))
+        self.assertIn("Saved Arsenal", self.invoke("/favorites Arsenal"))
+        self.assertIn("Saved Everton", self.invoke("/favorites Everton"))
+        response = self.invoke("/myfixtures 2025-08-17")
+        self.assertIn("2025-08-17 (Africa/Lagos)", response)
+        self.assertIn("2025-08-17 13:01 WAT", response)
+        self.assertIn("Stale snapshot", response)
+        self.assertIn("Source: synthetic test (snapshot, not live).", response)
+        self.assertEqual(1, response.count("Arsenal 2–1 Everton"))
+        self.assertIn("15:00 WAT · Everton vs Chelsea (kickoff passed; result unconfirmed)", response)
+        self.assertNotIn("Liverpool", response)
+        self.assertIn("No matching fixtures", self.invoke("/myfixtures 2025-08-16"))
+        self.assertIn("No favorite teams saved", self.invoke("/myfixtures 2025-08-17", actor=OTHER))
+        group = self.invoke("/myfixtures 2025-08-17", scope="group", group_role="admin")
+        self.assertIn("private message", group)
+        self.assertNotIn("Arsenal", group)
+        self.assertNotIn("Everton", group)
+        self.assertEqual("", self.invoke("/myfixtures", scope="group", addressed=False))
+        self.assertIn("valid date", self.invoke("/myfixtures 2025-02-30"))
+
+    def test_private_digest_refuses_conflicts_and_hides_future_scores(self):
+        future = f"{datetime.now(timezone.utc).year + 5}-01-01"
+        source = self.root / "future-source.json"
+        game = {"date": "2025-08-16", "time": "20:00", "team1": "Arsenal", "team2": "Everton", "score": [1, 0]}
+        source.write_text(json.dumps({"matches": [game, dict(game, score=[2, 0]),
+                          dict(game, date=future, score=[88, 99])]}))
+        self.config.write_text(json.dumps(self.cfg | {"data": str(source), "source_zone": "UTC"}))
+        self.assertIn("Saved Arsenal", self.invoke("/favorites Arsenal"))
+        conflicted = self.invoke("/myfixtures 2025-08-16")
+        self.assertIn("snapshot rows disagree", conflicted)
+        self.assertNotIn("Arsenal 1–0 Everton", conflicted)
+        self.assertNotIn("Arsenal 2–0 Everton", conflicted)
+        scheduled = self.invoke("/myfixtures " + future)
+        self.assertIn("Snapshot check time unknown", scheduled)
+        self.assertIn("Arsenal vs Everton (scheduled snapshot)", scheduled)
+        self.assertNotIn("88", scheduled)
+        self.config.write_text(json.dumps(self.cfg | {"favorites_config": None}))
+        self.assertIn("not enabled", self.invoke("/myfixtures"))

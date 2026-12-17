@@ -37,7 +37,9 @@ Direct chats can ask naturally. In a group, only bot mentions or replies to an o
 An in-flight send is not replayed after a disconnect or an unconfirmed send.
 The adapter stops on a send deadline or an unconfirmed provider rejection
 rather than automatically duplicating a reply. Stop signals cancel local
-gateway work and reconnect delay, then wait briefly for socket shutdown.
+gateway work and reconnect delay, then wait briefly for Baileys to report
+terminal destruction and its WebSocket to close. A resolved end request by
+itself does not release the lock or permit a reconnect.
 If closure or credential writes cannot be confirmed, the lock stays in
 place for operator inspection. None of these bounds prove message
 delivery or cancel a send the provider may already have accepted.

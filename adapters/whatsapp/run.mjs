@@ -3,7 +3,7 @@ import {isAbsolute, resolve} from 'node:path';
 import {fileURLToPath} from 'node:url';
 import {parseArgs} from 'node:util';
 import {setTimeout as delay} from 'node:timers/promises';
-import {boundedPilotSend, remember, reconnectable, route, runGateway} from './core.mjs';
+import {boundedPilotSend, confirmedPilotClose, remember, reconnectable, route, runGateway} from './core.mjs';
 import {safeParent, validateConfig} from './pilot_config.mjs';
 
 const root = fileURLToPath(new URL('../../', import.meta.url));
@@ -57,16 +57,21 @@ async function main() {
   const lock = await secureSession(path);
   let stopping=false, current, cancel, connectionGuard, shutdown, retainLock=false;
   const lifetime = new AbortController();
+  const requestSocketClose = () => {
+    if (current && !shutdown) {
+      shutdown=confirmedPilotClose(current).then(confirmed => {
+        if (!confirmed) retainLock=true;
+      });
+    }
+    return shutdown;
+  };
   const stop = () => {
     if (stopping) return;
     stopping=true;
     lifetime.abort();
     connectionGuard?.abort();
     cancel?.(undefined);
-    if (current) {
-      shutdown=Promise.resolve().then(() => current.end(new Error('Local stop')))
-        .catch(() => { retainLock=true; });
-    }
+    requestSocketClose();
   };
   process.once('SIGINT', stop);
   process.once('SIGTERM', stop);
@@ -149,9 +154,16 @@ async function main() {
       });
       opened=false;
       cancel=undefined;
+      const closing = requestSocketClose();
       try { await boundedPilotSend(() => save,{timeout:5000}); }
       catch { retainLock=true; stop(); }
       await queue;
+      await closing;
+      current=undefined;
+      shutdown=undefined;
+      // Never open a replacement connection while the previous one may
+      // still own the session or if the final credential write failed.
+      if (retainLock) stop();
       if (stopping || !reconnectable(code,mod.DisconnectReason)) break;
       if (openedAt && Date.now() - openedAt > 60000) attempts=0;
       attempts++;
@@ -163,8 +175,7 @@ async function main() {
     }
   } finally {
     stop();
-    try { if (shutdown) await boundedPilotSend(() => shutdown,{timeout:5000}); }
-    catch { retainLock=true; }
+    await requestSocketClose();
     process.removeListener('SIGINT',stop);
     process.removeListener('SIGTERM',stop);
     if (!retainLock) await rmdir(lock);

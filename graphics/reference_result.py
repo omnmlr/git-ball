@@ -85,11 +85,20 @@ def reference_result(card):
         nodes[side + "-mark"].text = mark
         score = nodes[side + "-score"]
         score.text = str(goal)
+        if result.goals != (3, 1):
+            # The selected master is optically spaced for 3–1. For other scores
+            # bound the text from its divider-facing edge, not its center: a
+            # centered 0 is much wider than a 1 and can hit the divider.
+            # Fixed divider occupies x=371..461, leaving 12 px before each run.
+            score.set("x", "359" if side == "home" else "473")
+            score.set("text-anchor", "end" if side == "home" else "start")
         if max(result.goals) >= 10:
             score.set("font-size", "100")
             score.set("y", "394")
-            score.set("x", "362" if side == "home" else "469")
-            score.set("text-anchor", "end" if side == "home" else "start")
+            if goal >= 10:
+                # Avoid a two-digit fallback font touching the adjacent badge.
+                score.set("textLength", "116")
+                score.set("lengthAdjust", "spacingAndGlyphs")
         name = nodes[side + "-name"]
         size, lines = _club_layout(club.upper(), max_width=218)
         name.set("font-size", str(size))

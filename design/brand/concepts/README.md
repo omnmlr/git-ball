@@ -22,3 +22,9 @@ Three directions, not three colourways. Each lockup is built from editable SVG p
 Review the raster at 100%: all marks are shown at 16, 24, and 40 px canvas sizes, and the lockups are shown dark on white and purple-white on near-black. These are rendered physical-pixel comparisons, not a viewport or installed app test. Verify the selected mark again in its design-system application before replacing an existing asset.
 
 To regenerate locally: `inkscape contact-sheet.svg --export-type=png --export-filename=contact-sheet.png`. Only the contact-sheet labels use a system font; the logos themselves are outlined vectors. No third-party visual assets are bundled here.
+
+## Relay optical refinement
+
+![Refined Relay lockups and matching square standard and micro artworks](relay-refinement.png)
+
+The original corners were too close to a geometric token design. The refined path softens both sides while retaining one directional entry into the curved silhouette. The square icon has no badge, ring, gradient, or secondary decoration. Use the dotted variant when the passing point is legible; prefer the thickened, node-free micro artwork at 16–20 px. Consider edges critically against actual avatar crops before picking a production variant.

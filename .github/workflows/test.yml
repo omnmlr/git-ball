@@ -15,3 +15,4 @@ jobs:
       - run: node --test adapters/whatsapp/core.test.mjs
       - run: node --test adapters/discord/signed-interaction.test.mjs
       - run: cd analytics && python3 -m unittest -v
+      - run: node analytics/adapter_gateway_latency.mjs

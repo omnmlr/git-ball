@@ -19,7 +19,7 @@ svg g title desc defs path rect circle ellipse line polygon polyline text tspan
 clipPath pattern linearGradient radialGradient stop
 """.split())
 ATTRIBUTES = frozenset("""
-id role aria-label aria-labelledby aria-describedby width height viewBox
+id role aria-label aria-labelledby aria-describedby aria-hidden width height viewBox
 preserveAspectRatio x y x1 y1 x2 y2 cx cy r rx ry d points dx dy
 fill fill-opacity fill-rule stroke stroke-width stroke-opacity stroke-linejoin
 stroke-linecap stroke-dasharray stroke-dashoffset opacity vector-effect transform

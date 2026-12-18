@@ -1,6 +1,6 @@
 // Optional, local-only MCP SDK + sandboxed Chromium rehearsal. See INSTALL.md.
 import assert from 'node:assert/strict';
-import {spawn} from 'node:child_process';
+import {spawn,spawnSync} from 'node:child_process';
 import {createServer} from 'node:http';
 import {resolve} from 'node:path';
 import {pathToFileURL} from 'node:url';
@@ -11,6 +11,15 @@ const count=standings ? '5 clubs' : '2 recorded results';
 const sdk=process.env.GITBALL_TEST_MCP_SDK;
 const browser=process.env.GITBALL_HEADLESS_CHROMIUM;
 assert.ok(sdk && browser, 'Set GITBALL_TEST_MCP_SDK (package directory) and GITBALL_HEADLESS_CHROMIUM (executable).');
+// Fail before loading the SDK or starting the MCP process and local server.
+const browserArgs=['--headless','--disable-background-networking','--dump-dom'];
+const preflight=spawnSync(browser,[...browserArgs,'about:blank'],{
+  encoding:'utf8',timeout:8000,maxBuffer:256*1024,
+});
+if(preflight.error || preflight.status!==0 || !preflight.stdout?.includes('<html')){
+  console.error('A working, sandboxed Chromium is required. Set GITBALL_HEADLESS_CHROMIUM to the executable on a host that supports its normal sandbox, then retry.');
+  process.exit(2);
+}
 const fromSdk=file=>import(pathToFileURL(resolve(sdk,'dist/esm/client',file)).href);
 const {Client}=await fromSdk('index.js');
 const {StdioClientTransport}=await fromSdk('stdio.js');
@@ -122,7 +131,7 @@ document.body.append(frame);
     config={width,theme};
     const start=offsets.length;
     const output=await new Promise((fulfill,reject)=>{
-      const p=spawn(browser,['--no-sandbox','--disable-background-networking','--dump-dom','--virtual-time-budget=7000',
+      const p=spawn(browser,[...browserArgs,'--virtual-time-budget=7000',
         'http://127.0.0.1:'+host.address().port+'/']);
       let out='', err='';
       p.stdout.on('data',x=>out+=x);p.stderr.on('data',x=>err+=x);

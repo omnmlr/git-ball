@@ -87,12 +87,22 @@ def expanded(name):
 
 
 class Snapshot:
-    def __init__(self, doc, source, source_zone, viewer_zone, as_of, synthetic, observed_at, competition, now=None, *, player_rollup=None):
+    def __init__(self, doc, source, source_zone, viewer_zone, as_of, synthetic, observed_at, competition, now=None, *, player_rollup=None, reference_card_style=False):
         rows = doc["matches"]
         if not isinstance(rows, list) or len(rows) > MAX_ROWS:
             raise ValueError("Invalid or oversized matches collection.")
         self.player_rollup = player_rollup
         self.tools = [*TOOLS, COMPARE_TOOL] if player_rollup is not None else TOOLS
+        if reference_card_style:
+            # Only the stdio entry point selects this variant. Keep the private HTTP tool contract unchanged.
+            self.tools = [
+                tool("make_result_card", item["description"] +
+                     " Optional reference-dark style changes only the image; omit it for the legacy look.",
+                     {**item["inputSchema"]["properties"], "style": {"type": "string",
+                      "enum": ["legacy", "reference-dark"], "default": "legacy"}},
+                     item["inputSchema"]["required"]) if item["name"] == "make_result_card" else item
+                for item in self.tools
+            ]
         self.schemas = {item["name"]: item["inputSchema"] for item in self.tools}
         self.zone = viewer_zone
         self.as_of = as_of
@@ -131,6 +141,9 @@ class Snapshot:
                 raise ValueError("Choose two to four player names or source IDs.")
             return {**self.player_rollup.compare(selectors), "live": False}
         if name == "make_result_card":
+            style = args.get("style", "legacy")
+            if not isinstance(style, str) or style not in ("legacy", "reference-dark"):
+                raise ValueError("Choose the legacy or reference-dark result card style.")
             # Import after protocol definitions load; the graphics CLI also uses Snapshot.
             from graphics.archive_result import recorded_card, result_caption
 
@@ -271,12 +284,16 @@ class ProtocolSession:
         if not isinstance(name, str) or name not in self.snapshot.schemas:
             return reply(request_id, code=-32602, message="Unknown tool")
         try:
-            value = self.snapshot.query(name, params.get("arguments", {}))
+            arguments = params.get("arguments", {})
+            value = self.snapshot.query(name, arguments)
             result = tool_result(value, self.protocol)
             if name == "make_result_card":
-                from graphics.cards import render_card
-
-                svg = render_card(value)
+                if arguments.get("style") == "reference-dark":
+                    from graphics.reference_result import reference_result
+                    svg = reference_result(value)
+                else:
+                    from graphics.cards import render_card
+                    svg = render_card(value)
                 digest = sha256(svg.encode("utf-8")).hexdigest()
                 result["content"].append({"type": "resource", "resource": {
                     "uri": f"gitball://result-cards/{digest}.svg",
@@ -317,7 +334,7 @@ def snapshot_arguments(parser):
     parser.add_argument("--synthetic", action="store_true", help="Mark demonstration data as synthetic.")
 
 
-def snapshot_from_args(parser, args):
+def snapshot_from_args(parser, args, *, reference_card_style=False):
     rollup = None
     if args.player_rollup is not None:
         try:
@@ -343,7 +360,7 @@ def snapshot_from_args(parser, args):
         return Snapshot(json.loads(raw), args.source, ZoneInfo(args.source_zone),
                         ZoneInfo(args.timezone), clock, args.synthetic,
                         observed.astimezone(timezone.utc).isoformat() if observed else None, competition,
-                        player_rollup=rollup)
+                        player_rollup=rollup, reference_card_style=reference_card_style)
     except (OSError, KeyError, ValueError, TypeError, ZoneInfoNotFoundError, AttributeError, OverflowError, RecursionError):
         parser.exit(2, "Could not open or validate GitBall snapshot/configuration. Check it locally.\n")
 
@@ -351,7 +368,7 @@ def snapshot_from_args(parser, args):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     snapshot_arguments(parser)
-    snapshot = snapshot_from_args(parser, parser.parse_args())
+    snapshot = snapshot_from_args(parser, parser.parse_args(), reference_card_style=True)
     try:
         serve(snapshot, sys.stdin.buffer, sys.stdout.buffer)
     except BrokenPipeError:

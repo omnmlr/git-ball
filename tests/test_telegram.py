@@ -6,9 +6,10 @@ import sys
 import tempfile
 import unittest
 from pathlib import Path
+from datetime import datetime, timezone
 from unittest.mock import patch
 
-from telegram_bot import APIError, gateway_from_config, poll_once, route
+from telegram_bot import APIError, gateway_from_config, poll_once, route, snapshot_from_path
 
 
 BOT = {'id': 7, 'username': 'GitBallDemoBot'}
@@ -98,6 +99,46 @@ class TelegramTests(unittest.TestCase):
             self.assertEqual(3, len(rows))
             self.assertTrue(all(n == 1 for _, n in rows))
             self.assertFalse(any('telegram:' in key for key, _ in rows))
+
+    def test_legacy_snapshot_keeps_source_day_through_real_poll(self):
+        at = datetime(2026, 12, 19, 3, tzinfo=timezone.utc).timestamp()
+        rows = {"matches": [
+            {"date": "2026-12-18", "team1": "Chelsea FC", "team2": "Everton FC"},
+            {"date": "2026-12-19", "time": "18:00", "team1": "Chelsea FC", "team2": "Arsenal FC"},
+        ]}
+        with tempfile.TemporaryDirectory() as work:
+            path = Path(work) / "fixture.json"
+            path.write_text(json.dumps(rows), encoding="utf-8")
+
+            def ask(source_zone, expected_epoch=at):
+                sends = []
+
+                def fake(method, params):
+                    if method == 'getUpdates':
+                        return [
+                            update(4, 'When Chelsea dey play?', stamp=int(expected_epoch) - 2),
+                            update(5, '/gitball@GitBallDemoBot When Chelsea dey play?',
+                                   kind='supergroup', stamp=int(expected_epoch) - 2, message_thread_id=10),
+                        ]
+                    sends.append(params)
+                    return {}
+
+                answer = snapshot_from_path(path, source_zone, "Africa/Lagos", "Synthetic fixture dates")
+                self.assertEqual(poll_once(fake, 0, BOT, {-42}, None, lambda: expected_epoch,
+                                           gateway_answer=answer), (6, 0))
+                self.assertEqual(len(sends), 1)
+                self.assertEqual(sends[0]['chat_id'], -42)
+                self.assertEqual(sends[0]['message_thread_id'], 10)
+                self.assertIn('Synthetic fixture dates (snapshot, not live)', sends[0]['text'])
+                return sends[0]['text']
+
+            london = ask('Europe/London')
+            self.assertNotIn('Everton', london)
+            self.assertIn('2026-12-19 19:00 WAT', london)
+            los_angeles = ask('America/Los_Angeles')
+            self.assertIn('2026-12-18 · Chelsea FC vs Everton FC (time unknown; source date)', los_angeles)
+            self.assertIn('2026-12-20 03:00 WAT', los_angeles)
+            self.assertNotIn('Everton', ask('America/Los_Angeles', at + 5 * 3600))
 
     def test_cli_rejects_demo_config_before_bot_api_initialization(self):
         root = Path(__file__).resolve().parents[1]

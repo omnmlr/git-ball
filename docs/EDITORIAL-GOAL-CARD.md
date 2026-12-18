@@ -4,9 +4,9 @@ Create a review graphic only from explicit, authorized event evidence. These
 shipped commands use **fictional** examples:
 
 ```sh
-python3 -m graphics.editorial_goal graphics/samples/editorial-goal-timed.json --theme dark > goal-dark.svg
-python3 -m graphics.editorial_goal graphics/samples/editorial-goal-unknown.json --theme light > goal-light.svg
-python3 -m graphics.editorial_goal graphics/samples/editorial-goal-timed.json --format text
+python3 -m graphics.editorial_goal design/fixtures/editorial-goal-timed.json --theme dark > goal-dark.svg
+python3 -m graphics.editorial_goal design/fixtures/editorial-goal-unknown.json --theme light > goal-light.svg
+python3 -m graphics.editorial_goal design/fixtures/editorial-goal-timed.json --format text
 ```
 
 The payload identifies one fixture by provider and match ID, names the clubs and

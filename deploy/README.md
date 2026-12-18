@@ -58,3 +58,35 @@ wait, data ingestion, WhatsApp, HTTP, rendering, AI and internet traffic.
 They are not deployable capacity or a provider quota measurement. To measure
 the current subprocess adapter path separately, run
 `python3 analytics/gateway_latency.py`.
+
+## Pause and rollback rehearsal
+
+To stop a real pilot, first stop the messaging adapter and disable its automatic
+restart, then stop any alert dispatchers and provider-polling timers. Confirm
+writers and listeners actually stopped. Treat an interrupted or unconfirmed
+external send as ambiguous; never use a restart to force another send. If the
+account link is withdrawn, stop and unlink it; do not restore old authentication.
+
+Keep the pre-change code revision and private state separate. While writers are
+stopped, use a SQLite-aware backup for each state database; copying just the
+main file can omit committed WAL transactions. Retain related state and any
+local delivery records from the same paused checkpoint. Verify integrity and
+restore only into a new private staging directory first. Review schema
+compatibility, retained consent, notification expiry, and pending sends before
+resuming. Prefer an approved code-only rollback that preserves current compatible
+state over restoring an older database. An old backup can resurrect withdrawn
+subscriptions or replay notices; do not substitute it for current consent or
+proof of delivery.
+
+The synthetic check requires no account, provider, or service:
+
+```sh
+python3 -m unittest discover -s tests -p test_alert_rollback.py -v
+```
+
+It commits scores to a WAL, interrupts the offline replay after a synthetic
+receipt but before acknowledgment, and restores both fixture databases into
+fresh files. It checks lease timing, continued dispatch without a duplicate
+fixture receipt, and preservation of another transport's pending queue. It
+does not test a live stop command, restore account state, exercise a prior
+schema, or establish exactly-once delivery for external platforms.

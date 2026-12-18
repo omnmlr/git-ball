@@ -211,7 +211,7 @@ def poll_once(api, offset, bot, allowed, answer, epoch=time.time, *, gateway_ans
 
 
 def gateway_from_config(path):
-    """Load an operator's config locally. It must not be a synthetic demo config."""
+    """Load operator config and verify its core snapshot before connecting."""
     from gitball_gateway import bounded_json, response
     with path.open('rb') as source:
         cfg = bounded_json(source, 32_768)
@@ -221,9 +221,10 @@ def gateway_from_config(path):
     if any(not isinstance(cfg.get(key), str) or not Path(cfg[key]).is_absolute()
            for key in ('data', 'quota_db')):
         raise ValueError('Use absolute data and quota database paths.')
-    for name in ('timezone', 'source_zone'):
-        if name in cfg:
-            ZoneInfo(cfg[name])
+    source_zone = ZoneInfo(cfg.get('source_zone', 'Europe/London'))
+    ZoneInfo(cfg.get('timezone', 'Africa/Lagos'))
+    with Path(cfg['data']).open('rb') as source:
+        tuple(load_matches(bounded_json(source, 10_000_000), source_zone))
     if not isinstance(cfg.get('repo_url'), str) or not cfg['repo_url'].startswith('https://'):
         raise ValueError('Set the HTTPS GitBall repository URL.')
 
@@ -258,6 +259,8 @@ def main():
     parser.add_argument('--source', default='local fixture file')
     parser.add_argument('--source-zone', default='Europe/London')
     parser.add_argument('--timezone', default='Africa/Lagos')
+    parser.add_argument('--preflight', action='store_true',
+                        help='Check core local inputs and exit before bot authentication or state writes.')
     parser.add_argument('--reply-journal', type=Path,
                         help='Opt in to a private absolute SQLite path for restart duplicate suppression. '
                              'A crash before send can miss a reply; no ambiguous sends are retried.')
@@ -267,16 +270,19 @@ def main():
     if args.gateway_config is not None:
         try:
             gateway_answer = gateway_from_config(args.gateway_config)
-        except (OSError, ValueError, TypeError, KeyError):
-            parser.error('Invalid local gateway config. Use non-demo settings and a local quota secret.')
-    token = os.environ.get('GITBALL_TELEGRAM_TOKEN', '')
-    if not re.fullmatch(r'\d+:[a-zA-Z0-9_-]+', token):
-        parser.error('Set GITBALL_TELEGRAM_TOKEN to a valid bot token.')
+        except (OSError, ValueError, TypeError, KeyError, AttributeError, RecursionError):
+            parser.error('Invalid local gateway config or snapshot. Check non-demo settings, local data and quota secret.')
     if gateway_answer is None:
         try:
             gateway_answer = snapshot_from_path(args.data, args.source_zone, args.timezone, args.source)
-        except (OSError, ValueError, TypeError, KeyError):
+        except (OSError, ValueError, TypeError, KeyError, AttributeError, RecursionError):
             parser.error('Invalid local fixture snapshot or time zone.')
+    if args.preflight:
+        print('Local Telegram inputs passed. No bot connection or state writes; chat access is not verified.')
+        return
+    token = os.environ.get('GITBALL_TELEGRAM_TOKEN', '')
+    if not re.fullmatch(r'\d+:[a-zA-Z0-9_-]+', token):
+        parser.error('Set GITBALL_TELEGRAM_TOKEN to a valid bot token.')
     api = make_api(token)
     try:
         bot = api('getMe', {})

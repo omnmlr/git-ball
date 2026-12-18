@@ -29,6 +29,17 @@ encoding). Supply the authorized bot's `GITBALL_TELEGRAM_TOKEN` through your
 local environment or secret manager. Never commit or send either secret in
 a chat message.
 
+Check that the local file and gateway inputs work before connecting. No bot
+token is needed for this check; it does not verify chat access or create a
+quota database or reply journal.
+
+```sh
+python3 telegram_bot.py --preflight --gateway-config /absolute/private/gateway.json \
+  --allow-chat YOUR_APPROVED_NUMERIC_CHAT_ID
+```
+
+Then run the authorized bot:
+
 ```sh
 python3 telegram_bot.py --gateway-config /absolute/private/gateway.json \
   --allow-chat YOUR_APPROVED_NUMERIC_CHAT_ID

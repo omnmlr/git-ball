@@ -54,3 +54,25 @@ accompanying text for the full attribution and metric definitions, including
 [Pappalardo & Massucco's archive](https://doi.org/10.6084/m9.figshare.c.4415000.v5);
 the underlying values are unchanged. Both versions remain historical and
 offline. See the [source method and pins](../analytics/PLAYER-COMPARISON.md#what-the-numbers-mean).
+
+## Paired Relay artwork (opt in)
+
+For two players, choose `--presentation relay-dark` or `--presentation relay-light`.
+This puts the same qualified historical shots and goals into the
+[Relay comparison layout](../design/templates/relay-archive-studies.md), without
+changing the default card or MCP. A long name wraps without shortening; if
+the complete name cannot fit two lines, the graphic is not exported. Select
+`--format text` with the same presentation for the complete two-player evidence
+and attribution. The compared figures are Wyscout's recorded actions, not
+official totals. No assists, per-90, inferred shooting accuracy or percentages
+of total are reported; each pair of bars compares counts within only its row.
+
+```sh
+python3 -m graphics.player_card --player-rollup /private/gitball-worldcup2018.json \
+  --presentation relay-dark "L. Messi" "Cristiano Ronaldo" > comparison.svg
+```
+
+Example derived from the operator-verified World Cup rollup:
+[dark 320 px](../design/previews/relay-player-rollup-dark-320.png) and
+[light 390 px](../design/previews/relay-player-rollup-light-390.png).
+These static renders do not verify an interactive or messaging client.

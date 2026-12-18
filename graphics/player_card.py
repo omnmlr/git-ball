@@ -3,6 +3,7 @@ import argparse
 from dataclasses import dataclass
 from pathlib import Path
 import sys
+from xml.etree import ElementTree as ET
 
 from analytics.player_compare import COLLECTION_URL, LICENSE_URL, historical_report
 from analytics.player_rollup import load_rollup
@@ -140,17 +141,27 @@ def main():
     parser.add_argument("--player-rollup", type=Path, required=True,
                         help="Absolute path to the operator-verified 2018 index.")
     parser.add_argument("--format", choices=("svg", "text"), default="svg")
-    parser.add_argument("--presentation", choices=("archive", "fan"), default="archive",
-                        help="Use concise archive-scoped Shots and Goals headings; omit assists.")
+    parser.add_argument("--presentation", choices=("archive", "fan", "relay-dark", "relay-light"), default="archive",
+                        help="Choose measured archive headings, fan headings, or the paired Relay artwork.")
     parser.add_argument("players", nargs="+")
     args = parser.parse_args()
     try:
         if not args.player_rollup.is_absolute() or not args.player_rollup.is_file():
             raise ValueError("Use an absolute local rollup path")
         report = {**load_rollup(args.player_rollup).compare(args.players), "live": False}
-        formatter = render_player_card if args.format == "svg" else comparison_text
-        output = formatter(report, presentation=args.presentation) + ("\n" if args.format == "text" else "")
-    except (OSError, KeyError, ValueError, TypeError, OverflowError, RecursionError):
+        if args.presentation.startswith("relay-"):
+            from .relay_player_card import paired_rows, render_relay_player_card
+
+            paired_rows(report)
+            output = (render_relay_player_card(report, theme=args.presentation.removeprefix("relay-"))
+                      if args.format == "svg" else comparison_text(report, presentation="fan") + "\n")
+        else:
+            formatter = render_player_card if args.format == "svg" else comparison_text
+            output = formatter(report, presentation=args.presentation) + ("\n" if args.format == "text" else "")
+    except (OSError, KeyError, ValueError, TypeError, OverflowError, RecursionError, ET.ParseError):
+        if args.presentation.startswith("relay-"):
+            parser.exit(2, "Unable to render the paired Relay card. Select exactly two archived players; "
+                        "use --format text for the full names. Check the verified index and selectors.\n")
         parser.exit(2, "Unable to render historical player comparison. Check the verified index and selectors.\n")
     sys.stdout.buffer.write(output.encode("utf-8"))
 

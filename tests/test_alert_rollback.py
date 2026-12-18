@@ -60,8 +60,8 @@ class AlertRollbackTest(unittest.TestCase):
                     return con.execute("SELECT notice, recipient, body FROM deliveries "
                                        "ORDER BY notice").fetchall()
 
-            # All data files are synthetic. Hold empty original main DB and
-            # committed WAL changes separately, to exercise SQLite-aware backup.
+            # All data files are synthetic. Keep a pre-write reader snapshot
+            # while writers commit, then exercise the SQLite-aware backup.
             with closing(sqlite3.connect(original)) as holder:
                 self.assertEqual(holder.execute("PRAGMA journal_mode=WAL").fetchone(), ("wal",))
                 holder.execute("PRAGMA wal_autocheckpoint=0")
@@ -70,7 +70,6 @@ class AlertRollbackTest(unittest.TestCase):
                 # actual reader that has materialized the pre-write state.
                 holder.execute("BEGIN")
                 self.assertEqual(holder.execute("SELECT count(*) FROM notice").fetchone(), (0,))
-                baseline_bytes = original.read_bytes()
                 outbox.set_subscription("offline-demo", "match-1", Destination("whatsapp", CHAT))
                 outbox.set_subscription("offline-demo", "match-1", Destination("telegram", "demo-chat"))
                 for version, (home, away) in enumerate(((0, 0), (1, 0), (1, 1)), 1):
@@ -84,8 +83,10 @@ class AlertRollbackTest(unittest.TestCase):
                 original_receipts = receipts(original_sink)
                 self.assertEqual(len(original_notices), 4)
                 self.assertEqual(len(original_receipts), 1)
-                self.assertEqual(original.read_bytes(), baseline_bytes)
-                self.assertGreater(original.with_name(original.name + "-wal").stat().st_size, 0)
+                # Logical snapshots, not physical header/page bytes, are the
+                # portable contract: SQLite can safely checkpoint some pages.
+                self.assertEqual(holder.execute("SELECT count(*) FROM notice").fetchone(), (0,))
+                self.assertGreater(original.with_name(original.name + "-wal").stat().st_size, 32)
                 # No worker is touching either state file at checkpoint time.
                 backup(original, recovered)
                 backup(original_sink, recovered_sink)

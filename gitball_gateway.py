@@ -85,9 +85,12 @@ def bundesliga(cfg, now):
 
 
 TABLE_REQUEST = re.compile(
-    r"(?:/table|(?:show(?: me)?|abeg,? show) (?:the )?(?:league )?table)"
-    r"(?: (\d{4}-\d{2}-\d{2}))?[?!.]?", re.I,
+    r"(?:/table|(?:abeg,? +)?(?:(?:show(?: me| us)?|give(?: me| us)?|make i see) +)?"
+    r"(?:the +)?(?:(?P<league>[^\r\n?!.]{1,80}?) +)?(?:table|standings))"
+    r"(?: +(?:as of +)?(?P<day>[0-9]{4}-[0-9]{2}-[0-9]{2}))?[?!.]?", re.I,
 )
+LEAGUE_SEASON = re.compile(r"(.+?) +((?:19|20)[0-9]{2})(?:[-/]([0-9]{2}|[0-9]{4}))?\Z")
+PREMIER_LEAGUE_NAMES = {"premier league", "english premier league", "epl"}
 FAVORITES_REQUEST = re.compile(r"/favorites(?: +(.+?))?", re.I)
 AI_MODE_REQUEST = re.compile(r"/aimode(?:\s+([\s\S]*))?", re.I)
 AI_MODE_LABELS = {"sports-only": "Sports Only", "minimal-ai": "Minimal AI", "full-ai": "Full AI"}
@@ -426,14 +429,46 @@ def _chat_favorites(command, event, cfg, now):
         return "Private favorites are unavailable right now. Ordinary sports queries still work."
 
 
+def _league_identity(value):
+    if not isinstance(value, str) or not value.strip():
+        return None
+    name = " ".join(unicodedata.normalize("NFKC", value).casefold().replace("–", "-").replace("·", " ").split())
+    season = None
+    if match := LEAGUE_SEASON.fullmatch(name):
+        base, year, end = match.groups()
+        if end is None:
+            name, season = base, year
+        elif int(end) == ((int(year) + 1) % 100 if len(end) == 2 else int(year) + 1):
+            name, season = base, f"{year}/{int(year)+1}"
+    if name in PREMIER_LEAGUE_NAMES:
+        name = "english premier league"
+    return name, season
+
+
+def _listed_league(request, *metadata):
+    wanted = _league_identity(request)
+    given = {_league_identity(value) for value in metadata}
+    given.discard(None)
+    if wanted is None or not given:
+        return False
+    name, season = wanted
+    declared_seasons = {year for _, year in given if year is not None}
+    return (all(known == name for known, _ in given) and len(declared_seasons) <= 1
+            and (season is None or season in declared_seasons))
+
+
 def _chat_analytics(table_request, form_request, cfg, snapshot, matches, now, source_zone):
     source = cfg.get("source") or "local fixture file"
     competition = cfg.get("competition") or snapshot.get("name") or "Configured football snapshot"
     current_day = now.astimezone(source_zone).date()
     through = current_day
-    if table_request and table_request[1]:
+    if table_request and table_request["league"]:
+        league = table_request["league"].strip()
+        if league.casefold() != "league" and not _listed_league(league, cfg.get("competition"), snapshot.get("name")):
+            return "I can’t verify that competition in this snapshot. Try /table for the configured competition."
+    if table_request and table_request["day"]:
         try:
-            through = date.fromisoformat(table_request[1])
+            through = date.fromisoformat(table_request["day"])
         except ValueError:
             return "Use a valid table cutoff date (YYYY-MM-DD)."
         if through > current_day:

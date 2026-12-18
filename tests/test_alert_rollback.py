@@ -65,6 +65,11 @@ class AlertRollbackTest(unittest.TestCase):
             with closing(sqlite3.connect(original)) as holder:
                 self.assertEqual(holder.execute("PRAGMA journal_mode=WAL").fetchone(), ("wal",))
                 holder.execute("PRAGMA wal_autocheckpoint=0")
+                holder.execute("PRAGMA wal_checkpoint(TRUNCATE)")
+                # An idle connection does not pin a WAL snapshot. Hold an
+                # actual reader that has materialized the pre-write state.
+                holder.execute("BEGIN")
+                self.assertEqual(holder.execute("SELECT count(*) FROM notice").fetchone(), (0,))
                 baseline_bytes = original.read_bytes()
                 outbox.set_subscription("offline-demo", "match-1", Destination("whatsapp", CHAT))
                 outbox.set_subscription("offline-demo", "match-1", Destination("telegram", "demo-chat"))

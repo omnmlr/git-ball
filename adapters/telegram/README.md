@@ -50,3 +50,23 @@ are silent, and a send with an unknown outcome is not automatically repeated.
 Loopback tests use a fake Bot API and the actual Python gateway; they do not
 establish live Telegram behavior. Check the official [Bot API](https://core.telegram.org/bots/api)
 and qualify one authorized chat before broader use.
+
+### Optional restart duplicate suppression
+
+Add `--reply-journal /absolute/private/telegram-replies.sqlite` to either
+adapter mode. Use an owned directory with mode `0700`, outside the repository,
+and one dedicated journal per bot. This opt-in records only hashed bot/update
+identifiers and local expiry times. It does not save the token, chat, topic,
+message, response, or provider acknowledgement offset. Keep the same journal
+when restarting; without it, duplicate suppression is in-session only.
+
+Claims are written before the handler and send attempt and expire after the
+existing 120-second message freshness window. A restart that receives a
+still-fresh already-claimed update skips it. This provides local at-most-once
+attempts, **not** exactly-once delivery: a crash before send can lose the reply,
+and ambiguous sends are never retried. Starting with a new journal loses prior
+claims. Telegram's poll offset still starts fresh rather than acknowledging
+updates from an old persisted offset. Use a single poller per bot. The adapter
+stops if the journal is unavailable, invalid, bound to a different bot, full,
+or its local clock moves backwards. Restart only after the operator resolves
+the underlying condition; don't clear a working journal to force a retry.

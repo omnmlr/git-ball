@@ -32,7 +32,7 @@ NEXT_TEAM = re.compile(
 )
 
 
-def reply(query, matches, now, viewer_zone, source_label):
+def reply(query, matches, now, viewer_zone, source_label, *, source_zone=timezone.utc):
     q = ' '.join(WORD.findall(query.casefold()))
     if re.search(r'\bwhere .*?watch\b|\b(?:goalscorer|goalscorers|lineups?|injuries|odds|standings|compare|scored|score first|assists?|red cards?|yellow cards?)\b', q):
         return 'That statistic or broadcast lookup is not supported by this snapshot.'
@@ -84,8 +84,8 @@ def reply(query, matches, now, viewer_zone, source_label):
         resolved = {(day, a, b) for day, kickoff, a, b, score in candidate
                     if kickoff is not None or score is not None}
         # With no kickoff, this is a source-calendar date, not a WAT instant.
-        # Allow yesterday UTC because the source may be west of UTC; never infer a time.
-        min_source_day = now.astimezone(timezone.utc).date() - timedelta(days=1)
+        # Use the configured source's local calendar for elapsed-day filtering.
+        min_source_day = now.astimezone(source_zone).date()
         unknown = {(day, a, b) for day, kickoff, a, b, score in candidate
                    if kickoff is None and score is None and day >= min_source_day
                    and (day, a, b) not in resolved}
@@ -182,8 +182,9 @@ def main():
     query = args.ask if args.ask is not None else whatsapp_text(json.loads(args.whatsapp_fixture.read_text(encoding='utf-8')))
     if query:
         data = json.loads(args.data.read_text(encoding='utf-8'))
-        matches = tuple(load_matches(data, ZoneInfo(args.source_zone)))
-        print(reply(query, matches, now, ZoneInfo(args.timezone), args.source))
+        source_zone = ZoneInfo(args.source_zone)
+        matches = tuple(load_matches(data, source_zone))
+        print(reply(query, matches, now, ZoneInfo(args.timezone), args.source, source_zone=source_zone))
 
 
 if __name__ == '__main__':

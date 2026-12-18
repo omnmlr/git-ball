@@ -667,7 +667,8 @@ def response(event, cfg, now=None):
         team1, team2, score = evidence
         conclusion = "✅ Matches the source." if score == [int(a), int(b)] else "❌ The source gives a different score."
         return f"{conclusion}\n{team1} {score[0]}–{score[1]} {team2} (FT)\n{caveat}"
-    line = reply(raw, matches, now, ZoneInfo(cfg.get("timezone", "Africa/Lagos")), cfg.get("source", "local snapshot"))
+    line = reply(raw, matches, now, ZoneInfo(cfg.get("timezone", "Africa/Lagos")),
+                 cfg.get("source", "local snapshot"), source_zone=source_zone)
     if "\nSource:" in line:
         home = cfg.get("home_url", cfg["repo_url"])
         line += "\n\n_Powered by GitBall_"

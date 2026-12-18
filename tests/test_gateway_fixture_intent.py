@@ -70,3 +70,18 @@ class NextFixtureUncertaintyTest(unittest.TestCase):
         self.assertIn("2026-12-21 00:30 WAT · Chelsea FC vs Everton FC", result)
         self.assertNotIn("time unknown", result)
         self.assertNotIn("may come first", result)
+
+    def test_elapsed_source_dates_and_western_offset(self):
+        self.now = datetime(2026, 12, 19, 3, tzinfo=timezone.utc)
+        rows = [
+            match("2026-12-18", "Everton FC"),
+            match("2026-12-19", "Arsenal FC", at="18:00"),
+        ]
+        local = self.ask("When is Chelsea playing?", rows)
+        self.assertNotIn("Everton", local)
+        self.assertIn("19:00 WAT", local)
+        self.cfg["source_zone"] = "America/Los_Angeles"
+        western = self.ask("When is Chelsea playing?", rows)
+        self.assertIn("2026-12-18 · Chelsea FC vs Everton FC (time unknown; source date)", western)
+        self.assertIn("2026-12-20 03:00 WAT", western)
+        self.assertIn("First known kickoff", western)

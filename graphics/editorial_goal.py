@@ -148,10 +148,72 @@ def editorial_goal(item, *, theme):
     return "\n".join(result) + "\n"
 
 
+def reference_goal(item, *, theme):
+    """Reference-family art for the same explicit, already verified event."""
+    if theme not in ("dark", "light"):
+        raise ValueError("Unknown goal reference theme.")
+    if theme == "dark":
+        ground, middle, end = "#100d19", "#161022", "#221337"
+        ink, secondary, accent, rule, disc, rim = "#F6F4F7", "#C8B0E8", "#C096F4", "#A894BC", "#322350", "#8666C6"
+    else:
+        ground, middle, end = "#FDFBFF", "#FAF6FE", "#F4EBFC"
+        ink, secondary, accent, rule, disc, rim = "#20132D", "#584168", "#5820C0", "#7D6099", "#EADAF9", "#7C42C3"
+    from .reference_result import _monogram
+
+    home, away = item["score"]
+    size, headline = _headline(item["scorer"] or item["team"], 510)
+    support = item["team"] if item["scorer"] else "Scorer unavailable"
+    status = "Fictional demo · Not live" if item["mode"] == "synthetic" else "Recorded goal · Not live"
+    title = f'Goal credited to {item["team"]}: {item["home"]} {home}–{away} {item["away"]}'
+    lines = [
+        '<svg xmlns="http://www.w3.org/2000/svg" width="826" height="837" viewBox="0 0 826 837" role="img" aria-labelledby="title desc">',
+        f'<title id="title">{escape(title)}</title><desc id="desc">{escape(caption(item))}</desc>',
+        '<defs><linearGradient id="night" x1="0%" y1="8%" x2="100%" y2="98%">',
+        f'<stop offset="0" stop-color="{ground}"/><stop offset=".53" stop-color="{middle}"/>',
+        f'<stop offset="1" stop-color="{end}"/></linearGradient>',
+        '<clipPath id="edge"><rect width="826" height="837" rx="28"/></clipPath></defs>',
+        '<g clip-path="url(#edge)" font-family="Inter, Arial, sans-serif">',
+        rect(0, 0, 826, 837, "url(#night)"),
+        '<path d="M528 0L239 837 M581 0L292 837 M634 0L345 837 M687 0L398 837 M740 0L451 837 '
+        'M793 0L504 837 M846 0L557 837 M899 0L610 837 M952 0L663 837 M1005 0L716 837" fill="none" '
+        f'stroke="{rim}" stroke-opacity=".13" stroke-width="1.7"/>',
+        '<g transform="translate(-13 0) scale(1.32)">' + _brand(theme) + '</g>',
+        txt(774, 75, clipped(item["competition"].upper(), 355, 24), 20, secondary,
+            weight=500, anchor="end", spacing=2.8),
+    ]
+    if item["minute"]:
+        lines.append(txt(413, 188, item["minute"] + "′", 33, accent,
+                         weight=800, anchor="middle", spacing=3))
+    lines.extend((
+        txt(413, 326, "GOAL", 145, ink, weight=900, anchor="middle", spacing=4),
+        f'<circle cx="143" cy="411" r="52" fill="{disc}" stroke="{rim}" stroke-width="3"/>',
+        txt(143, 422, _monogram(item["team"]), 31, ink, weight=800, anchor="middle"),
+        *(txt(230, y, word, size, ink, weight=800) for y, word in zip((410, 453), headline)),
+        txt(230, 495 if len(headline) > 1 else 454, clipped(support, 496, 27), 25, secondary),
+        f'<path d="M55 531H770 M55 751H770" fill="none" stroke="{rule}" stroke-opacity=".33" stroke-width="2"/>',
+        txt(413, 587, "SCORE AFTER GOAL", 22, secondary, weight=600, anchor="middle", spacing=3.5),
+        txt(413, 704, f"{home}–{away}", 83, ink, weight=800, anchor="middle"),
+    ))
+    for x, team in ((155, item["home"]), (671, item["away"])):
+        club_size, names = _club_layout(team.upper(), 222)
+        for y, name in zip((674, 702) if len(names) > 1 else (688,), names):
+            lines.append(txt(x, y, name, club_size, ink, weight=700, anchor="middle"))
+    lines.extend((
+        txt(55, 786, "Sports, for everyone.", 20, secondary),
+        txt(770, 786, status, 20, secondary, weight=600, anchor="end"),
+        txt(55, 813, clipped(f'{match_date(date.fromisoformat(item["event_time"][:10]))} UTC · Source: {item["source"]}',
+                             715, 19), 19, secondary),
+        "</g></svg>",
+    ))
+    return "\n".join(lines) + "\n"
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("payload", type=Path, help="local fixture, events and optional exact goal details JSON")
     parser.add_argument("--theme", choices=("dark", "light"), default="dark")
+    parser.add_argument("--style", choices=("editorial", "reference"), default="editorial",
+                        help="Opt into the chosen full-time graphic's visual family.")
     parser.add_argument("--format", choices=("svg", "text"), default="svg")
     args = parser.parse_args()
     try:
@@ -160,7 +222,8 @@ def main():
         if not raw or len(raw) > MAX_JSON:
             raise ValueError("Expected a goal fixture document up to 24 KiB.")
         item = selected_goal(json.loads(raw.decode("utf-8"), object_pairs_hook=_unique_object))
-        print(editorial_goal(item, theme=args.theme) if args.format == "svg" else caption(item), end="\n")
+        graphic = reference_goal if args.style == "reference" else editorial_goal
+        print(graphic(item, theme=args.theme) if args.format == "svg" else caption(item), end="\n")
     except (OSError, sqlite3.Error, UnicodeError, RecursionError, ValueError) as exc:
         parser.exit(2, f"No goal graphic: {exc if isinstance(exc, ReplayError) else 'check the local fixture, exact event evidence and design assets.'}\n")
 

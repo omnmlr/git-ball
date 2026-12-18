@@ -63,6 +63,25 @@ svg = render_card({
 - `data_mode` is `historical`, `synthetic`, or `snapshot`. Snapshots require an offset-aware ISO timestamp in `observed_at` and say “Not live”. The operator must verify source rights, status, coverage and freshness independently. Lineups, cards, goals and transfers aren't inferred.
 - Inputs are bounded; text is escaped and long visible names are shortened on the artwork while preserved in the SVG's accessible description. Cache exact SVG bytes by a hash if useful. Don't treat SVG availability as proof that a particular chat client can display it inline.
 
+## Opt-in recorded goal card
+
+The [dark timed preview at 390 px](../design/previews/goal-reference-timed-dark-390.png)
+and [light missing-detail preview at 320 px](../design/previews/goal-reference-unknown-light-320.png)
+use the accepted full-time family's Relay masthead, diagonal field and spare
+score hierarchy. Both previews are explicitly fictional. To reproduce one:
+
+```sh
+python3 -m graphics.editorial_goal design/fixtures/editorial-goal-timed.json \
+  --style reference --theme dark > /tmp/gitball-recorded-goal.svg
+```
+
+The Goal style still requires an explicit coherent replay, not a score change.
+An overturned target is rejected. Supply a scorer or minute only as evidence
+bound to that exact event; otherwise the card shows no inferred minute and says
+the scorer is unavailable. The score is **after that event**, not full time.
+The source-labelled text caption and default editorial style do not change.
+No graphics are sent or made live by this CLI.
+
 ## From a football archive
 
 [Select an exact recorded result](../docs/ARCHIVE-RESULT-CARD.md) and generate its SVG directly, without hand-assembling renderer JSON. A source-labelled text fallback is also available.

@@ -71,15 +71,18 @@ def main():
     parser.add_argument("--home", required=True, help="Exact home team name, case insensitive.")
     parser.add_argument("--away", required=True, help="Exact away team name, case insensitive.")
     parser.add_argument("--format", choices=("svg", "text", "json"), default="svg")
-    parser.add_argument("--style", choices=("legacy", "editorial-dark", "editorial-light"), default="legacy",
-                        help="Opt into the compact editorial look for SVG output.")
+    parser.add_argument("--style", choices=("legacy", "editorial-dark", "editorial-light", "reference-dark"), default="legacy",
+                        help="Opt into a design variant for SVG output; default is unchanged.")
     args = parser.parse_args()
     snapshot = snapshot_from_args(parser, args)
     try:
         card = recorded_card(snapshot, day=args.date, home=args.home, away=args.away)
         # Validate through the same renderer even for nonvisual exports.
         svg = render_card(card)
-        if args.format == "svg" and args.style != "legacy":
+        if args.format == "svg" and args.style == "reference-dark":
+            from graphics.reference_result import reference_result
+            svg = reference_result(card)
+        elif args.format == "svg" and args.style != "legacy":
             from graphics.editorial_result import editorial_result
             svg = editorial_result(card, theme=args.style.removeprefix("editorial-"))
     except (TypeError, ValueError, OverflowError) as exc:

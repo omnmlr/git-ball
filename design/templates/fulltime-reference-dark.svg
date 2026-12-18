@@ -1,0 +1,41 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="826" height="837" viewBox="0 0 826 837" role="img" aria-labelledby="title desc">
+  <title id="title">Chelsea 3–1 Arsenal — fictional GitBall full-time graphic</title>
+  <desc id="desc">Design demonstration, not a real score. Fictional scorers: Palmer 24 and 78, Jackson 53, Saka 61.</desc>
+  <defs>
+    <linearGradient id="night" x1="0%" y1="8%" x2="100%" y2="98%">
+      <stop offset="0" stop-color="#100d19"/>
+      <stop offset=".53" stop-color="#161022"/>
+      <stop offset="1" stop-color="#221337"/>
+    </linearGradient>
+    <clipPath id="edge"><rect width="826" height="837" rx="28"/></clipPath>
+  </defs>
+  <g clip-path="url(#edge)" font-family="Inter, Arial, sans-serif">
+    <rect width="826" height="837" fill="url(#night)"/>
+    <path d="M528 0L239 837 M581 0L292 837 M634 0L345 837 M687 0L398 837 M740 0L451 837 M793 0L504 837 M846 0L557 837 M899 0L610 837 M952 0L663 837 M1005 0L716 837" fill="none" stroke="#9f72e1" stroke-opacity=".105" stroke-width="1.7"/>
+    <circle id="demo-brand-icon" cx="71" cy="66" r="20" fill="none" stroke="#b291fa" stroke-width="4"/>
+    <path id="demo-brand-shape" d="m58 57 18-5 8 16-13 12-13-10z" fill="#b291fa"/>
+    <text id="demo-brand-type" x="108" y="76" fill="#f7f5f8" font-size="34" font-weight="800" letter-spacing="-.9">gitball.</text>
+    <text id="competition" x="774" y="75" text-anchor="end" fill="#c8b0e8" font-size="20" font-weight="500" letter-spacing="4.5">LONDON DERBY</text>
+    <text x="413" y="194" text-anchor="middle" fill="#c096f4" font-size="26" font-weight="800" letter-spacing="8">FULL TIME</text>
+    <circle id="home-disc" cx="144" cy="353" r="64" fill="#18377e" stroke="#426dcb" stroke-width="5"/>
+    <circle id="away-disc" cx="681" cy="353" r="64" fill="#bf1d2a" stroke="#ee545f" stroke-width="5"/>
+    <text id="home-mark" x="144" y="366" text-anchor="middle" fill="#fff" font-size="35" font-weight="800">CHE</text>
+    <text id="away-mark" x="681" y="366" text-anchor="middle" fill="#fff" font-size="35" font-weight="800">ARS</text>
+    <g fill="#f6f4f7" font-size="170" font-weight="900" text-anchor="middle">
+      <text id="home-score" x="321" y="410">3</text>
+      <rect x="371" y="338" width="90" height="23"/>
+      <text id="away-score" x="500" y="410">1</text>
+    </g>
+    <text id="home-name" x="144" y="468" text-anchor="middle" fill="#fff" font-size="26" font-weight="800">CHELSEA</text>
+    <text id="away-name" x="681" y="468" text-anchor="middle" fill="#fff" font-size="26" font-weight="800">ARSENAL</text>
+    <path d="M55 514H770 M55 725H770" fill="none" stroke="#a894bc" stroke-opacity=".27" stroke-width="2"/>
+    <text x="55" y="569" fill="#c8b0e8" font-size="19" font-weight="500" letter-spacing="3.5">GOALSCORERS</text>
+    <g id="scorer-rows" fill="#faf7fb" font-size="29" font-weight="400">
+      <text x="55" y="619">Palmer 24′, 78′</text>
+      <text x="55" y="667">Jackson 53′</text>
+      <text x="770" y="619" text-anchor="end">Saka 61′</text>
+    </g>
+    <text x="55" y="778" fill="#bfa8df" font-size="21">Sports, for everyone.</text>
+    <text id="status" x="770" y="778" text-anchor="end" fill="#bfa8df" font-size="19">DEMO GRAPHIC</text>
+  </g>
+</svg>

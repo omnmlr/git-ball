@@ -24,13 +24,19 @@ ALIASES = {'man utd':'manchester united', 'man united':'manchester united',
            'man city':'manchester city', 'spurs':'tottenham hotspur',
            'wolves':'wolverhampton wanderers'}
 WORD = re.compile(r"[a-z0-9]+")
+LIVE_QUERY = re.compile(r"\b(?:live|now|currently)\b")
+LIVE_LEADER = re.compile(r"^(?:abeg )?who (?:dey win|is winning|s winning|(?:is |s )?ahead)\b")
+NEXT_TEAM = re.compile(
+    r"(?:when (?:is|are) (.+?) (?:playing(?: next)?|next playing)|"
+    r"when (.+?) dey play(?: next)?|when (?:does|do) (.+?) play next)(?: please)?"
+)
 
 
 def reply(query, matches, now, viewer_zone, source_label):
     q = ' '.join(WORD.findall(query.casefold()))
     if re.search(r'\bwhere .*?watch\b|\b(?:goalscorer|goalscorers|lineups?|injuries|odds|standings|compare|scored|score first|assists?|red cards?|yellow cards?)\b', q):
         return 'That statistic or broadcast lookup is not supported by this snapshot.'
-    if re.search(r'\blive\b|\bnow\b|\bcurrently\b', q):
+    if LIVE_QUERY.search(q) or LIVE_LEADER.match(q):
         return 'Live scores are unavailable: no live feed is configured.'
     target = now.astimezone(viewer_zone).date()
     if 'yesterday' in q:
@@ -55,12 +61,37 @@ def reply(query, matches, now, viewer_zone, source_label):
     for word, expansion in ALIASES.items():
         q = re.sub(r'\b' + word + r'\b', expansion, q)
     clubs = {club for _, _, a, b, _ in matches for club in (a, b)}
+    next_team = NEXT_TEAM.fullmatch(q.removeprefix('abeg '))
+    team_name = next((part for part in next_team.groups() if part), None) if next_team else None
     matched = set()
     for club in clubs:
         tokens = WORD.findall(club.casefold())
         names = {' '.join(tokens), ' '.join(t for t in tokens if t not in {'fc', 'afc'})}
-        if any(name and re.search(r'\b' + re.escape(name) + r'\b', q) for name in names):
+        if (team_name in names if next_team else
+                any(name and re.search(r'\b' + re.escape(name) + r'\b', q) for name in names)):
             matched.add(club)
+    if next_team:
+        if not matched:
+            return 'The requested team is not recognized in this snapshot.'
+        if len(matched) != 1:
+            return 'More than one team matches that name. Try its full name.'
+        upcoming = {(kickoff, a, b) for _, kickoff, a, b, _ in matches
+                    if kickoff is not None and kickoff > now and matched.intersection((a, b))}
+        upcoming.difference_update((kickoff, a, b) for _, kickoff, a, b, score in matches
+                                   if score is not None)
+        lines = []
+        if upcoming:
+            earliest = min(kickoff for kickoff, _, _ in upcoming)
+            earliest_matches = sorted((a, b) for kickoff, a, b in upcoming if kickoff == earliest)
+            stamp = earliest.astimezone(viewer_zone).strftime('%Y-%m-%d %H:%M %Z')
+            lines = [f'{stamp} · {a} vs {b} (scheduled snapshot)' for a, b in earliest_matches[:4]]
+            if len(earliest_matches) > 1:
+                lines.insert(0, 'Multiple matching fixtures share the earliest time:')
+            if len(earliest_matches) > 4:
+                lines.append(f'+{len(earliest_matches) - 4} more tied fixtures.')
+        else:
+            lines.append('No upcoming fixture with a known kickoff for that team in this snapshot.')
+        return '\n'.join(lines) + f'\nSource: {source_label} (snapshot, not live).'
     if not matched and re.search(r'\b(?:fixtures?|results|matches|games) for\b', q):
         return 'The requested team is not recognized in this snapshot.'
     if not matched and not re.search(r'\b(who|fixture|fixtures|matches|games|results|scores|schedule)\b', q):

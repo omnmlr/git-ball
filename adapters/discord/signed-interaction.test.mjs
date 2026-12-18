@@ -1,5 +1,6 @@
+import {spawnSync} from 'node:child_process';
 import assert from 'node:assert/strict';
-import {mkdtempSync, rmSync, writeFileSync} from 'node:fs';
+import {existsSync, mkdtempSync, rmSync, writeFileSync} from 'node:fs';
 import {fileURLToPath} from 'node:url';
 import {createLoopbackIngress, localGateway} from './private-ingress.mjs';
 import {tmpdir} from 'node:os';
@@ -150,4 +151,40 @@ test('request budget aborts a slow local handler without a late response', async
   assert.equal(res.status,503);
   assert.equal(aborted,true);
   assert.equal((await res.json()).late,undefined);
+});
+
+test('Discord preflight runs a local config and snapshot check without credentials, state or listener', {
+  skip:process.platform === 'win32',
+}, t => {
+  const dir = mkdtempSync(join(tmpdir(), 'gitball-discord-preflight-'));
+  t.after(() => rmSync(dir,{recursive:true,force:true}));
+  const config = join(dir,'gateway.json'), operator = join(dir,'discord.json');
+  const quota = join(dir,'quota.sqlite3'), journal = join(dir,'reply.sqlite3');
+  const data = join(dir,'snapshot.json');
+  const example = {data,quota_db:quota,synthetic_demo:false,repo_url:'https://example.invalid'};
+  const app = '621855069444000001', allowed = [['621855069444000002','621855069444000003']];
+  const settings = {gatewayConfig:config,journal,applicationId:app,publicKeyHex:fixtureKeyring().publicKeyHex,
+    guildChannels:allowed,port:0};
+  const run = () => spawnSync(process.execPath,[
+    fileURLToPath(new URL('./private-ingress.mjs',import.meta.url)), '--preflight', operator,
+  ],{encoding:'utf8',env:{PATH:process.env.PATH},timeout:5000});
+  const write = (path,value) => writeFileSync(path,JSON.stringify(value),{mode:0o600});
+  write(operator,settings);
+  assert.equal(run().status,1); // missing gateway configuration
+  write(config,example);
+  assert.equal(run().status,1); // nonexistent snapshot
+  write(data,{matches:[{date:'2025-08-16',team1:'Home FC',team2:'Away FC',score:[1,0]}]});
+  write(config,{...example,synthetic_demo:true});
+  assert.equal(run().status,1);
+  write(config,example);
+  write(operator,{...settings,guildChannels:[['not-a-server','1']]});
+  assert.equal(run().status,1);
+  write(operator,settings);
+  const result = run();
+  assert.equal(result.status,0,result.stderr);
+  assert.match(result.stdout,/no listener, replay state, signatures or account checked/);
+  for (const secret of [operator,data,app,allowed[0][1],settings.publicKeyHex])
+    assert.ok(!(result.stdout+result.stderr).includes(secret));
+  assert.equal(existsSync(quota),false);
+  assert.equal(existsSync(journal),false);
 });

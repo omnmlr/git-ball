@@ -4,8 +4,8 @@ The `/gitball ask:<question>` preview reuses GitBall's local football gateway.
 It accepts only explicit application-command fixtures. It does not subscribe
 to Discord messages, send alerts, register an application, or call Discord.
 Replies use Discord's ephemeral response format and suppress mention
-notifications. The fixture is proof of the gateway-to-response mapping, not
-a working web endpoint or bot.
+notifications. The fixture is proof of the gateway-to-response mapping, not a registered bot.
+A separate local HTTP ingress is available for controlled qualification.
 
 From the GitBall checkout with Python 3.10+:
 
@@ -82,4 +82,37 @@ and validation-PING shapes, admission control, acknowledgement within
 Discord's three-second deadline, explicit failure responses, and a real
 command. For potentially slow work a real transport must defer within the
 deadline and complete through the authorized interaction response path.
-No transport deadline itself has been qualified here.
+The local ingress below qualifies only its local receipt-to-response budget.
+
+## Operator-only local HTTP ingress
+
+`node adapters/discord/private-ingress.mjs /absolute/private/discord.json`
+binds only to `127.0.0.1` and accepts POST at `/interactions`. No Discord
+API call, app registration, public bind, outgoing reply token, or automatic
+deferred callback is implemented. Keep the JSON at mode `0600` with these
+fields:
+
+- `applicationId` and `publicKeyHex`: the authorized app identity and
+  Ed25519 **public** verification key.
+- `guildChannels`: exact consenting guild/channel ID string pairs.
+- `journal`: absolute private path to a local SQLite replay file.
+- `gatewayConfig`: absolute path to an owned mode-`0600` gateway JSON
+  with `"synthetic_demo": false` and a dedicated local quota DB.
+- Optional `port`: loopback port, default 8788.
+
+Put the state paths in owned mode-`0700` directories and set the local
+`GITBALL_QUOTA_KEY` privately in the process environment. No Discord bot
+token belongs in these files. The ingress authenticates exact raw bytes,
+restricts requests and responses, and at most runs one local deterministic
+Python answer at once. Slow local answer attempts are terminated and return
+a private fallback when possible; overloaded or transport-deadline requests
+fail closed. These local limits do not prove Discord received the answer in
+three seconds.
+
+A future **separately authorized** private-guild test still requires a real
+Discord app and guild command registration, plus a verified external HTTPS
+route to this exact local path that forwards the raw request and signed
+headers without logging their contents. Validate Discord’s real PING,
+ephemeral response, and deadline in a consenting test channel before
+advertising platform support. Do not expose the local ingress publicly for
+this rehearsal.

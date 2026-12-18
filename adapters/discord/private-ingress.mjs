@@ -1,8 +1,8 @@
 // Operator-only HTTP ingress for a later authorized Discord private-guild test.
-import {spawn} from 'node:child_process';
+import {spawn, spawnSync} from 'node:child_process';
 import {createServer} from 'node:http';
 import {lstatSync, readFileSync} from 'node:fs';
-import {dirname, isAbsolute} from 'node:path';
+import {dirname, isAbsolute, resolve} from 'node:path';
 import {fileURLToPath} from 'node:url';
 import {createReplayJournal, createSignedInteractionHandler} from './signed-interaction.mjs';
 
@@ -130,38 +130,82 @@ export function localGateway({config, quotaKey, python = 'python3'}) {
   });
 }
 
-async function main() {
-  const path = process.argv[2];
-  if (process.argv.length !== 3 || !isAbsolute(path)) throw new Error('Use one absolute operator configuration.');
+function ownedPrivateFile(path, limit) {
   const info = lstatSync(path);
-  if (!info.isFile() || info.uid !== process.geteuid() || (info.mode & 0o777) !== 0o600 || info.size > 16384)
-    throw new Error('Use a private owned Discord configuration.');
-  const cfg = JSON.parse(readFileSync(path,'utf8'));
-  for (const candidate of [cfg.gatewayConfig,cfg.journal]) {
-    if (typeof candidate !== 'string' || !isAbsolute(candidate))
-      throw new Error('Use absolute local state paths.');
-    const parent = lstatSync(dirname(candidate));
-    if (!parent.isDirectory() || parent.uid !== process.geteuid() || (parent.mode & 0o777) !== 0o700)
-      throw new Error('Use an owned private state directory.');
+  if (!info.isFile() || info.uid !== process.geteuid() || (info.mode & 0o777) !== 0o600
+      || info.nlink !== 1 || info.size > limit) throw new Error('Invalid private file.');
+}
+
+function statePath(path) {
+  if (typeof path !== 'string' || !isAbsolute(path) || resolve(path) !== path)
+    throw new Error('Use an absolute local state path.');
+  const parent = lstatSync(dirname(path));
+  if (!parent.isDirectory() || parent.uid !== process.geteuid() || (parent.mode & 0o777) !== 0o700)
+    throw new Error('Use an owned private state directory.');
+}
+
+function validateSetup(filename) {
+  if (!isAbsolute(filename)) throw new Error('Use one absolute operator configuration.');
+  ownedPrivateFile(filename, 16384);
+  const cfg = JSON.parse(readFileSync(filename,'utf8'));
+  statePath(cfg.gatewayConfig);
+  statePath(cfg.journal);
+  ownedPrivateFile(cfg.gatewayConfig,20000);
+  const gateway = JSON.parse(readFileSync(cfg.gatewayConfig,'utf8'));
+  statePath(gateway.quota_db);
+  if (new Set([filename,cfg.gatewayConfig,cfg.journal,gateway.quota_db]).size !== 4
+      || gateway.synthetic_demo !== false || typeof gateway.data !== 'string'
+      || !isAbsolute(gateway.data) || typeof gateway.repo_url !== 'string'
+      || !gateway.repo_url.startsWith('https://')
+      || [filename,cfg.gatewayConfig,cfg.journal,gateway.quota_db].includes(gateway.data))
+    throw new Error('Invalid local non-demo gateway configuration.');
+  for (const state of [cfg.journal,gateway.quota_db]) {
+    try { ownedPrivateFile(state,Infinity); }
+    catch (err) { if (err.code !== 'ENOENT') throw err; }
   }
-  const gatewayFile = lstatSync(cfg.gatewayConfig);
-  if (!gatewayFile.isFile() || gatewayFile.uid !== process.geteuid()
-      || (gatewayFile.mode & 0o777) !== 0o600 || gatewayFile.size > 20000
-      || JSON.parse(readFileSync(cfg.gatewayConfig,'utf8')).synthetic_demo !== false)
-    throw new Error('Use an owned private non-demo gateway configuration.');
+  const port = cfg.port ?? 8788;
+  if (!Number.isInteger(port) || port < 0 || port > 65535) throw new Error('Invalid loopback port.');
+  // Reuse the signed ingress's actual syntactic validation, without touching state.
+  createSignedInteractionHandler({applicationId:cfg.applicationId,publicKeyHex:cfg.publicKeyHex,
+    guildChannels:cfg.guildChannels, journal:{remember(){throw new Error('Preflight does not claim events.');}},
+    answer(){throw new Error('Preflight does not answer events.');}});
+  const check = spawnSync('python3',['-c',
+    'import os, stat, sys; from zoneinfo import ZoneInfo\n'
+    + 'from gitball_gateway import bounded_json, load_matches\n'
+    + 'with open(sys.argv[1], "rb") as cfg: settings = bounded_json(cfg, 20000)\n'
+    + 'zone = ZoneInfo(settings.get("source_zone", "Europe/London"))\n'
+    + 'ZoneInfo(settings.get("timezone", "Africa/Lagos"))\n'
+    + 'with os.fdopen(os.open(settings["data"], os.O_RDONLY | os.O_NONBLOCK), "rb") as src:\n'
+    + '    if not stat.S_ISREG(os.fstat(src.fileno()).st_mode): raise ValueError("snapshot must be regular")\n'
+    + '    data = bounded_json(src, 10000000)\n'
+    + '    if not isinstance(data.get("matches"), list): raise ValueError("invalid snapshot")\n'
+    + '    for _, _, home, away, _ in load_matches(data, zone):\n'
+    + '        if not isinstance(home, str) or not isinstance(away, str): raise ValueError("invalid clubs")',
+  cfg.gatewayConfig], {
+    cwd:fileURLToPath(new URL('../../',import.meta.url)),
+    env:{PATH:process.env.PATH ?? '/usr/bin:/bin',PYTHONNOUSERSITE:'1',PYTHONDONTWRITEBYTECODE:'1'},
+    stdio:'ignore', timeout:2400, killSignal:'SIGKILL',
+  });
+  if (check.error || check.status !== 0) throw new Error('Local Python snapshot check did not pass.');
+  return {cfg,port};
+}
+
+async function main() {
+  const args = process.argv.slice(2);
+  const preflight = args.length === 2 && args[0] === '--preflight';
+  if (!preflight && args.length !== 1) throw new Error('Use one operator configuration.');
+  const {cfg,port} = validateSetup(args.at(-1));
+  if (preflight) {
+    console.log('Discord local preflight passed: configuration and snapshot only; no listener, replay state, signatures or account checked.');
+    return;
+  }
   const answer = localGateway({config:cfg.gatewayConfig,quotaKey:process.env.GITBALL_QUOTA_KEY});
   process.umask(0o077);
-  try {
-    const journalFile = lstatSync(cfg.journal);
-    if (!journalFile.isFile() || journalFile.uid !== process.geteuid()
-        || (journalFile.mode & 0o777) !== 0o600 || journalFile.nlink !== 1)
-      throw new Error('Use a private owned replay journal.');
-  } catch (err) { if (err.code !== 'ENOENT') throw err; }
   const journal = createReplayJournal(cfg.journal);
   try {
     const handle = createSignedInteractionHandler({applicationId:cfg.applicationId,
       publicKeyHex:cfg.publicKeyHex, guildChannels:cfg.guildChannels, journal, answer});
-    const listener = await createLoopbackIngress({handle}).listen(cfg.port ?? 8788);
+    const listener = await createLoopbackIngress({handle}).listen(port);
     console.log('Discord private ingress listening on 127.0.0.1:' + listener.port + route);
     const shutdown = async () => {
       await listener.close();

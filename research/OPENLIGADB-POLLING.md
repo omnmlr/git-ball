@@ -39,6 +39,29 @@ needed. Keep the database, lock and outbox in an operator-owned directory.
 Serve from the cache with data attribution; comply with the separate ODbL
 redistribution rules and do not embed upstream club image URLs.
 
+## Offline cache status
+
+From the source checkout on POSIX, the operator can inspect the poller's
+published regular cache file without opening the poll state or outbox:
+
+    python3 -m gitball_snapshot_status --cache /var/lib/gitball/bundesliga.json
+
+JSON reports `fresh` (exit 0) when the last successful matching check
+was at most 15 minutes ago and the poller has not marked the cache stale.
+It separately reports the age of the last full download; a successful
+matching probe may refresh the check without downloading again. A stale
+cache exits 1. Missing, unreadable or contradictory cache data exits 2
+(`missing` or `ambiguous`). Unconfirmed fixtures are not live; finished
+fixtures without a unique recorded score are counted separately. An
+optional explicitly zoned `--as-of` is useful in offline rehearsals.
+
+This is an advisory cache inspection, not a test of the provider's
+availability, observed live events or external delivery. Outside an active
+match window a healthy poller may intentionally wait hours between
+checks. The command aggregates only the configured round and publishes no
+match IDs, names, scores, private paths or credentials. It does not call
+the provider, take a lock or modify files.
+
 ## Output and restart behavior
 
 Schema: observed_at is the last full download time (explicit UTC offset);

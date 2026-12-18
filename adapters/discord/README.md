@@ -100,6 +100,12 @@ fields:
   with `"synthetic_demo": false` and a dedicated local quota DB.
 - Optional `port`: loopback port, default 8788.
 
+Before serving, run
+`node adapters/discord/private-ingress.mjs --preflight /absolute/private/discord.json`.
+This checks config, app/channel syntax, private state paths and the local
+Python snapshot without a quota key, listener, database creation or live
+Discord signature check. It does not approve or test a Discord account.
+
 Put the state paths in owned mode-`0700` directories and set the local
 `GITBALL_QUOTA_KEY` privately in the process environment. No Discord bot
 token belongs in these files. The ingress authenticates exact raw bytes,

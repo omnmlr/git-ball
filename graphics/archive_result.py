@@ -49,6 +49,21 @@ def recorded_card(snapshot, *, day, home, away):
     return document
 
 
+def result_caption(card):
+    """Give text-only clients the same score and evidence labels as the card."""
+    match = card["match"]
+    mode = {"synthetic": "Synthetic demo data", "historical": "Recorded archive result",
+            "snapshot": "Recorded snapshot result"}[card["data_mode"]]
+    lines = [
+        f'{match["home"]} {match["score"][0]}–{match["score"][1]} {match["away"]} (recorded FT)',
+        f'{card["date"]} · {card["competition"]}',
+        f'Source: {card["source"]} · {mode} · Not live',
+    ]
+    if card.get("observed_at"):
+        lines.append(f'Observed: {card["observed_at"]}')
+    return "\n".join(lines)
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     snapshot_arguments(parser)
@@ -69,13 +84,7 @@ def main():
     elif args.format == "json":
         print(json.dumps(card, ensure_ascii=False))
     else:
-        m = card["match"]
-        label = "Synthetic demo data" if card["data_mode"] == "synthetic" else "Recorded archive result"
-        print(f'{m["home"]} {m["score"][0]}–{m["score"][1]} {m["away"]} (recorded FT)\n'
-              f'{card["date"]} · {card["competition"]}\n'
-              f'Source: {card["source"]} · {label} · Not live')
-        if card.get("observed_at"):
-            print(f'Observed: {card["observed_at"]}')
+        print(result_caption(card))
 
 
 if __name__ == "__main__":

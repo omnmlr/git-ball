@@ -7,6 +7,7 @@ from gitball_mcp import Snapshot
 import subprocess
 import json
 import unittest
+from xml.etree import ElementTree
 
 ROOT = Path(__file__).resolve().parents[1]
 
@@ -47,7 +48,7 @@ class TestGitBallMcp(unittest.TestCase):
         self.assertEqual([x["id"] for x in values], [1, 2, 3, 4, "ping"])
         self.assertEqual(values[0]["result"]["serverInfo"]["name"], "GitBall")
         tools = values[1]["result"]["tools"]
-        self.assertEqual({x["name"] for x in tools}, {"find_fixtures", "find_results", "compute_standings", "report_team_form"})
+        self.assertEqual({x["name"] for x in tools}, {"find_fixtures", "find_results", "compute_standings", "report_team_form", "make_result_card"})
         self.assertTrue(all(x["annotations"]["readOnlyHint"] for x in tools))
         result = values[2]["result"]
         data = result["structuredContent"]
@@ -83,6 +84,51 @@ class TestGitBallMcp(unittest.TestCase):
         result = legacy[1]["result"]
         self.assertNotIn("structuredContent", result)
         self.assertEqual(json.loads(result["content"][0]["text"])["items"][0]["score"], [0, 1])
+
+    def test_recorded_match_card_on_real_stdio_and_legacy_fallback(self):
+        args = {"date": "2025-08-16", "home": "Aston Villa", "away": "Newcastle United"}
+        found, good, repeat = [x["result"] for x in self.responses(*INIT,
+            tool(2, "find_results", {"date_from": args["date"], "date_to": args["date"]}),
+            tool(3, "make_result_card", args),
+            tool(4, "make_result_card", args))[1:]]
+        data = good["structuredContent"]
+        self.assertEqual(data["match"]["score"], found["structuredContent"]["items"][0]["score"])
+        self.assertEqual(json.loads(good["content"][0]["text"]), data)
+        self.assertIn("Aston Villa 0–0 Newcastle United", data["summary"])
+        self.assertIn("GitBall synthetic example", data["summary"])
+        self.assertIn("Not live", data["summary"])
+        self.assertFalse(data["live"])
+        self.assertEqual(data["data_mode"], "synthetic")
+        artifact = good["content"][1]
+        self.assertEqual(artifact, repeat["content"][1])
+        self.assertEqual(artifact["type"], "resource")
+        self.assertEqual(artifact["resource"]["mimeType"], "image/svg+xml")
+        self.assertRegex(artifact["resource"]["uri"], r"^gitball://result-cards/[0-9a-f]{64}\.svg$")
+        svg = ElementTree.fromstring(artifact["resource"]["text"])
+        self.assertEqual(svg.tag, "{http://www.w3.org/2000/svg}svg")
+        self.assertEqual(svg.get("role"), "img")
+        self.assertIn("Aston Villa", "".join(svg.itertext()))
+        self.assertNotIn("<script", artifact["resource"]["text"])
+        legacy = self.responses(rpc(1, "initialize", {"protocolVersion": "2024-11-05"}), INIT[1],
+                                tool(2, "make_result_card", args))[1]["result"]
+        self.assertNotIn("structuredContent", legacy)
+        self.assertEqual(json.loads(legacy["content"][0]["text"]), data)
+
+    def test_match_card_rejects_unscored_reversed_absent_replay_day_and_file_arguments(self):
+        args = {"date": "2025-08-16", "home": "Aston Villa", "away": "Newcastle United"}
+        unsafe = [{**args, "home": "Arsenal", "away": "Everton"},
+                  {**args, "home": args["away"], "away": args["home"]},
+                  {**args, "date": "2025-08-15"},
+                  {**args, "date": "2025-08-18"},
+                  {**args, "data": "/not-an-accepted-file-argument.json"}]
+        failures = self.responses(*INIT, *(tool(idx, "make_result_card", item)
+                                          for idx, item in enumerate(unsafe, start=2)))
+        for entry in failures[1:]:
+            result = entry["result"]
+            self.assertTrue(result["isError"])
+            self.assertNotIn("structuredContent", result)
+            self.assertEqual([item["type"] for item in result["content"]], ["text"])
+            self.assertNotIn("/not-an-accepted-file-argument", result["content"][0]["text"])
 
     def test_unconfirmed_fixture_not_live_and_team_filter_is_exact(self):
         values = self.responses(*INIT,

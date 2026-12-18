@@ -201,3 +201,66 @@ class TelegramTests(unittest.TestCase):
         self.assertEqual(2, result.returncode)
         self.assertIn('Invalid local gateway config', result.stderr)
         self.assertNotIn('bot token', result.stderr)
+
+    def test_sports_only_direct_and_addressed_group_get_real_snapshot_answers(self):
+        from adapters.telegram.rehearsal import ROOT, STAMP, PROMPT, fixture_update
+        with tempfile.TemporaryDirectory() as directory:
+            cfg = Path(directory) / 'gateway.json'
+            cfg.write_text(json.dumps({'data': str(ROOT / 'examples' / 'synthetic.json'),
+                                       'quota_db': str(Path(directory) / 'quota.sqlite'),
+                                       'source': 'Synthetic demo',
+                                       'repo_url': 'https://github.com/omnmlr/git-ball'}))
+            sends = []
+
+            def fake(method, params):
+                if method == 'getUpdates':
+                    return [fixture_update(1, 'ambient chatter'),
+                            fixture_update(2, PROMPT),
+                            update(3, 'Show results on 2025-08-16', 4, 'private', stamp=STAMP),
+                            update(4, 'Show results on 2025-08-16', 5, 'private', stamp=STAMP)]
+                self.assertEqual('sendMessage', method)
+                sends.append(params)
+                return {}
+
+            with patch.dict(os.environ, {'GITBALL_QUOTA_KEY': 'fake-telegram-qa-key-not-for-operator-use'}):
+                self.assertEqual((5, 0), poll_once(fake, 0, BOT, {-42, 4}, None, lambda: STAMP,
+                                                  gateway_answer=gateway_from_config(cfg)))
+            self.assertEqual([-42, 4], [reply['chat_id'] for reply in sends])
+            self.assertEqual(19, sends[0]['message_thread_id'])
+            self.assertNotIn('message_thread_id', sends[1])
+            for reply in sends:
+                self.assertIn('Aston Villa 0–0 Newcastle United', reply['text'])
+                self.assertIn('Synthetic demo (snapshot, not live)', reply['text'])
+
+    def test_cli_preflight_checks_snapshot_without_token_or_state(self):
+        root = Path(__file__).resolve().parents[1]
+        env = {**os.environ, 'GITBALL_QUOTA_KEY': 'fixture-only-gateway-secret-not-for-real-bots'}
+        env.pop('GITBALL_TELEGRAM_TOKEN', None)
+        with tempfile.TemporaryDirectory() as directory:
+            folder = Path(directory)
+            cfg = folder / 'gateway.json'
+            data = folder / 'input.json'
+            quota = folder / 'quota.sqlite'
+            journal = folder / 'journal.sqlite'
+            cfg.write_text(json.dumps({'data': str(data), 'quota_db': str(quota),
+                                       'repo_url': 'https://github.com/omnmlr/git-ball'}))
+            cmd = [sys.executable, 'telegram_bot.py', '--preflight', '--gateway-config', str(cfg),
+                   '--allow-chat', '-42', '--reply-journal', str(journal)]
+
+            def run(command):
+                return subprocess.run(command, cwd=root, env=env, timeout=5,
+                                      capture_output=True, text=True)
+
+            missing = run(cmd)
+            self.assertEqual(2, missing.returncode)
+            self.assertIn('config or snapshot', missing.stderr)
+            self.assertNotIn(str(data), missing.stderr)
+            # The normal entry point also fails locally before bot initialization.
+            self.assertIn('config or snapshot', run([a for a in cmd if a != '--preflight']).stderr)
+            data.write_text((root / 'examples' / 'synthetic.json').read_text())
+            result = run(cmd)
+            self.assertEqual(0, result.returncode, result.stderr)
+            self.assertIn('No bot connection or state writes', result.stdout)
+            self.assertNotIn(str(folder), result.stdout)
+            self.assertFalse(quota.exists())
+            self.assertFalse(journal.exists())

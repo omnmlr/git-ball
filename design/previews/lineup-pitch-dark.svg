@@ -1,0 +1,96 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1080 1350" width="1080" height="1350" role="img" aria-labelledby="title desc">
+<title id="title">Eko Harbour XI starting XI</title><desc id="desc">Demo lineup — Eko Harbour XI vs Kano Foundry XI
+Demo Cup
+Starting XI
+Formation: 4-3-3
+1  Ifeoma Oke
+2  Chinaza Odili
+4  Kenechukwu Ude
+5  Tolu Adeyemi
+16  Zainab Abdullahi
+6  Ngozi Nwosu
+8  Amara Okoro
+10  Mariam Lawal
+7  Favour Eze
+9  Aisha Sulaiman
+11  Halima Ogbuehi-Nwankwo
+Demo data: Fictional teams and players</desc>
+<rect width="1080" height="1350" fill="#111017"/>
+<path d="M0 0H1080V12H0Z" fill="#C5A9FF"/>
+<text x="58" y="79" fill="#F7F5FF" text-anchor="start" font-family="Inter, DejaVu Sans, sans-serif" font-weight="750" font-size="44">GitBall</text>
+<text x="1022" y="77" fill="#C4BACF" text-anchor="end" font-family="Inter, DejaVu Sans, sans-serif" font-weight="600" font-size="33">Demo Cup</text>
+<text x="55" y="185" fill="#F7F5FF" text-anchor="start" font-family="Barlow Condensed, DejaVu Sans, sans-serif" font-weight="750" font-size="113">Starting XI</text>
+<text x="59" y="244" fill="#F7F5FF" text-anchor="start" font-family="Inter, DejaVu Sans, sans-serif" font-weight="750" font-size="51">Eko Harbour XI</text>
+<text x="60" y="292" fill="#C4BACF" text-anchor="start" font-family="Inter, DejaVu Sans, sans-serif" font-weight="550" font-size="35">vs Kano Foundry XI</text>
+<path d="M60 324H1020" stroke="#8473A0" stroke-width="2"/>
+<text x="1020" y="288" fill="#C5A9FF" text-anchor="end" font-family="Barlow Condensed, DejaVu Sans, sans-serif" font-weight="750" font-size="49">4-3-3</text>
+<rect x="60" y="350" width="960" height="830" rx="14" fill="#211733"/>
+<g fill="none" stroke="#8473A0" stroke-opacity=".55" stroke-width="3" aria-hidden="true"><rect x="90" y="376" width="900" height="778" rx="2"/><path d="M90 765H990M342 376V480H738V376M435 376V420H645V376M342 1154V1050H738V1154M435 1154V1110H645V1154"/><circle cx="540" cy="765" r="97"/></g>
+<g><title>1 Ifeoma Oke</title>
+<circle cx="540" cy="1028" r="34" fill="#C5A9FF"/>
+<text x="540" y="1044" fill="#20122E" text-anchor="middle" font-family="Barlow Condensed, DejaVu Sans, sans-serif" font-weight="700" font-size="48">1</text>
+<text x="540" y="1107" fill="#F7F5FF" text-anchor="middle" font-family="Inter, DejaVu Sans, sans-serif" font-weight="700" font-size="38">Ifeoma Oke</text>
+</g>
+<g><title>2 Chinaza Odili</title>
+<circle cx="202" cy="823" r="34" fill="#C5A9FF"/>
+<text x="202" y="839" fill="#20122E" text-anchor="middle" font-family="Barlow Condensed, DejaVu Sans, sans-serif" font-weight="700" font-size="48">2</text>
+<text x="202" y="902" fill="#F7F5FF" text-anchor="middle" font-family="Inter, DejaVu Sans, sans-serif" font-weight="700" font-size="38">Chinaza</text>
+<text x="202" y="939" fill="#F7F5FF" text-anchor="middle" font-family="Inter, DejaVu Sans, sans-serif" font-weight="700" font-size="38">Odili</text>
+</g>
+<g><title>4 Kenechukwu Ude</title>
+<circle cx="428" cy="823" r="34" fill="#C5A9FF"/>
+<text x="428" y="839" fill="#20122E" text-anchor="middle" font-family="Barlow Condensed, DejaVu Sans, sans-serif" font-weight="700" font-size="48">4</text>
+<text x="428" y="902" fill="#F7F5FF" text-anchor="middle" font-family="Inter, DejaVu Sans, sans-serif" font-weight="700" font-size="38" textLength="201" lengthAdjust="spacingAndGlyphs">Kenechukwu</text>
+<text x="428" y="939" fill="#F7F5FF" text-anchor="middle" font-family="Inter, DejaVu Sans, sans-serif" font-weight="700" font-size="38">Ude</text>
+</g>
+<g><title>5 Tolu Adeyemi</title>
+<circle cx="652" cy="823" r="34" fill="#C5A9FF"/>
+<text x="652" y="839" fill="#20122E" text-anchor="middle" font-family="Barlow Condensed, DejaVu Sans, sans-serif" font-weight="700" font-size="48">5</text>
+<text x="652" y="902" fill="#F7F5FF" text-anchor="middle" font-family="Inter, DejaVu Sans, sans-serif" font-weight="700" font-size="38">Tolu</text>
+<text x="652" y="939" fill="#F7F5FF" text-anchor="middle" font-family="Inter, DejaVu Sans, sans-serif" font-weight="700" font-size="38">Adeyemi</text>
+</g>
+<g><title>16 Zainab Abdullahi</title>
+<circle cx="878" cy="823" r="34" fill="#C5A9FF"/>
+<text x="878" y="839" fill="#20122E" text-anchor="middle" font-family="Barlow Condensed, DejaVu Sans, sans-serif" font-weight="700" font-size="48">16</text>
+<text x="878" y="902" fill="#F7F5FF" text-anchor="middle" font-family="Inter, DejaVu Sans, sans-serif" font-weight="700" font-size="38">Zainab</text>
+<text x="878" y="939" fill="#F7F5FF" text-anchor="middle" font-family="Inter, DejaVu Sans, sans-serif" font-weight="700" font-size="38">Abdullahi</text>
+</g>
+<g><title>6 Ngozi Nwosu</title>
+<circle cx="254" cy="619" r="34" fill="#C5A9FF"/>
+<text x="254" y="635" fill="#20122E" text-anchor="middle" font-family="Barlow Condensed, DejaVu Sans, sans-serif" font-weight="700" font-size="48">6</text>
+<text x="254" y="698" fill="#F7F5FF" text-anchor="middle" font-family="Inter, DejaVu Sans, sans-serif" font-weight="700" font-size="38">Ngozi Nwosu</text>
+</g>
+<g><title>8 Amara Okoro</title>
+<circle cx="540" cy="619" r="34" fill="#C5A9FF"/>
+<text x="540" y="635" fill="#20122E" text-anchor="middle" font-family="Barlow Condensed, DejaVu Sans, sans-serif" font-weight="700" font-size="48">8</text>
+<text x="540" y="698" fill="#F7F5FF" text-anchor="middle" font-family="Inter, DejaVu Sans, sans-serif" font-weight="700" font-size="38" textLength="262" lengthAdjust="spacingAndGlyphs">Amara Okoro</text>
+</g>
+<g><title>10 Mariam Lawal</title>
+<circle cx="826" cy="619" r="34" fill="#C5A9FF"/>
+<text x="826" y="635" fill="#20122E" text-anchor="middle" font-family="Barlow Condensed, DejaVu Sans, sans-serif" font-weight="700" font-size="48">10</text>
+<text x="826" y="698" fill="#F7F5FF" text-anchor="middle" font-family="Inter, DejaVu Sans, sans-serif" font-weight="700" font-size="38">Mariam</text>
+<text x="826" y="735" fill="#F7F5FF" text-anchor="middle" font-family="Inter, DejaVu Sans, sans-serif" font-weight="700" font-size="38">Lawal</text>
+</g>
+<g><title>7 Favour Eze</title>
+<circle cx="254" cy="414" r="34" fill="#C5A9FF"/>
+<text x="254" y="430" fill="#20122E" text-anchor="middle" font-family="Barlow Condensed, DejaVu Sans, sans-serif" font-weight="700" font-size="48">7</text>
+<text x="254" y="493" fill="#F7F5FF" text-anchor="middle" font-family="Inter, DejaVu Sans, sans-serif" font-weight="700" font-size="38">Favour Eze</text>
+</g>
+<g><title>9 Aisha Sulaiman</title>
+<circle cx="540" cy="414" r="34" fill="#C5A9FF"/>
+<text x="540" y="430" fill="#20122E" text-anchor="middle" font-family="Barlow Condensed, DejaVu Sans, sans-serif" font-weight="700" font-size="48">9</text>
+<text x="540" y="493" fill="#F7F5FF" text-anchor="middle" font-family="Inter, DejaVu Sans, sans-serif" font-weight="700" font-size="38">Aisha</text>
+<text x="540" y="530" fill="#F7F5FF" text-anchor="middle" font-family="Inter, DejaVu Sans, sans-serif" font-weight="700" font-size="38">Sulaiman</text>
+</g>
+<g><title>11 Halima Ogbuehi-Nwankwo</title>
+<circle cx="826" cy="414" r="34" fill="#C5A9FF"/>
+<text x="826" y="430" fill="#20122E" text-anchor="middle" font-family="Barlow Condensed, DejaVu Sans, sans-serif" font-weight="700" font-size="48">11</text>
+<text x="826" y="493" fill="#F7F5FF" text-anchor="middle" font-family="Inter, DejaVu Sans, sans-serif" font-weight="700" font-size="38">Halima</text>
+<text x="826" y="530" fill="#F7F5FF" text-anchor="middle" font-family="Inter, DejaVu Sans, sans-serif" font-weight="700" font-size="38">Ogbuehi-</text>
+<text x="826" y="567" fill="#F7F5FF" text-anchor="middle" font-family="Inter, DejaVu Sans, sans-serif" font-weight="700" font-size="38">Nwankwo</text>
+</g>
+<path d="M60 1202H1020" stroke="#8473A0" stroke-width="2"/>
+<text x="60" y="1256" fill="#C4BACF" text-anchor="start" font-family="Inter, DejaVu Sans, sans-serif" font-weight="600" font-size="32">Sports, for everyone.</text>
+<text x="1020" y="1256" fill="#C5A9FF" text-anchor="end" font-family="Inter, DejaVu Sans, sans-serif" font-weight="700" font-size="32">Demo lineup</text>
+<text x="60" y="1300" fill="#C4BACF" text-anchor="start" font-family="Inter, DejaVu Sans, sans-serif" font-weight="500" font-size="27">Demo data: Fictional teams and players</text>
+</svg>

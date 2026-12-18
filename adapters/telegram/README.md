@@ -23,7 +23,7 @@ or real delivery. A process restart's delivery guarantees are not exercised.
 
 On a privately authorized pilot host, start with [examples/gateway.json](../../examples/gateway.json)
 as a template. Store the copy and its quota database outside the repository,
-remove `synthetic_demo`, use absolute `data` and `quota_db` paths, and configure
+set `synthetic_demo` to `false`, use absolute `data` and `quota_db` paths, and configure
 the local `GITBALL_QUOTA_KEY` secret (at least 32 random bytes in a text-safe
 encoding). Supply the authorized bot's `GITBALL_TELEGRAM_TOKEN` through your
 local environment or secret manager. Never commit or send either secret in

@@ -55,7 +55,8 @@ class PidginFixtureTests(unittest.TestCase):
         self.assertEqual(english, self.gateway("Abeg, when Chelsea dey play?"))
         self.assertIn(f"{self.tomorrow} 14:45 WAT", english)
         self.assertIn("Everton FC vs Chelsea FC", english)
-        self.assertNotIn("Aston Villa", english)  # unknown kickoff
+        self.assertIn("First known kickoff; another fixture may come first:", english)
+        self.assertIn(f"{self.tomorrow} · Chelsea FC vs Aston Villa FC (time unknown; source date)", english)
         self.assertNotIn("Wolves", english)       # later kickoff
         self.assertNotIn("Tottenham", english)   # earlier, different team
         self.assertNotIn("1–0", english)

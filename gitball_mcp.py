@@ -161,7 +161,8 @@ class Snapshot:
                                      **evidence)
             return {**meta, **result, "requested_through": requested.isoformat(),
                     "source_timezone": str(self.source_zone)}
-        today = as_of.astimezone(self.zone).date()
+        # Known kickoffs have a viewer date, but untimed rows keep their source date.
+        source_today = as_of.astimezone(self.source_zone).date()
         data = meta
         first, last = as_date(args["date_from"]), as_date(args["date_to"])
         if not 0 <= (last - first).days < 31:
@@ -183,13 +184,13 @@ class Snapshot:
         for day, kickoff, home, away, score in sorted(self.matches, key=ordering):
             if not first <= day <= last or (team and team not in (expanded(home), expanded(away))):
                 continue
-            past = kickoff <= as_of if kickoff else day <= today
+            past = kickoff <= as_of if kickoff else day <= source_today
             if name == "find_results" and (score is None or not past):
                 continue
             if name == "find_fixtures" and score is not None:
                 continue
             state = ("recorded_full_time" if score is not None else
-                     "past_kickoff_unconfirmed" if (kickoff and past) or day < today else "scheduled_snapshot")
+                     "past_kickoff_unconfirmed" if (kickoff and past) or (not kickoff and day < source_today) else "scheduled_snapshot")
             items.append(dict(date=day.isoformat(), kickoff=kickoff.isoformat() if kickoff else None,
                               home=home, away=away, score=score, status=state,
                               date_basis="viewer_timezone" if kickoff else "source_date"))

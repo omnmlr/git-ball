@@ -15,7 +15,7 @@ from pathlib import Path
 from zoneinfo import ZoneInfo
 
 from football_analytics import season_table, team_report
-from gitball import ALIASES, load_matches, reply
+from gitball import ALIASES, load_matches, reply, unscored_kickoff_status
 
 
 def bounded_json(stream, cap):
@@ -273,7 +273,7 @@ def _favorite_fixture_rows(matches, favorites, day, now, zone):
         elif kickoff is None:
             item = f"{home} vs {away} · time unknown; source date"
         else:
-            status = "scheduled snapshot" if kickoff > now else "kickoff passed; result unconfirmed"
+            status = unscored_kickoff_status(kickoff, now)
             item = f"{kickoff.astimezone(zone):%H:%M %Z} · {home} vs {away} ({status})"
         rows.append((kickoff is None, kickoff, item))
     return [item for _, _, item in sorted(rows)], conflict_count

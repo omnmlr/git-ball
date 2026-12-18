@@ -32,6 +32,10 @@ NEXT_TEAM = re.compile(
 )
 
 
+def unscored_kickoff_status(kickoff, now):
+    return 'scheduled snapshot' if kickoff > now else 'kickoff passed; result unconfirmed'
+
+
 def reply(query, matches, now, viewer_zone, source_label, *, source_zone=timezone.utc):
     q = ' '.join(WORD.findall(query.casefold()))
     if re.search(r'\bwhere .*?watch\b|\b(?:goalscorer|goalscorers|lineups?|injuries|odds|standings|compare|scored|score first|assists?|red cards?|yellow cards?)\b', q):
@@ -144,7 +148,8 @@ def reply(query, matches, now, viewer_zone, source_label, *, source_zone=timezon
             line = f'{a} {score[0]}–{score[1]} {b} (FT)'
         else:
             stamp = kickoff.astimezone(viewer_zone).strftime('%H:%M %Z') if kickoff else 'time unknown; source date'
-            line = f'{stamp} · {a} vs {b} (scheduled snapshot)'
+            status = unscored_kickoff_status(kickoff, now) if kickoff else 'scheduled snapshot'
+            line = f'{stamp} · {a} vs {b} ({status})'
         outcomes.append(line)
     result = '\n'.join(outcomes[:12]) or 'No matching fixtures or results in this snapshot.'
     if len(outcomes) > 12:

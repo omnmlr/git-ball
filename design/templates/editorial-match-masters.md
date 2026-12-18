@@ -2,7 +2,7 @@
 
 **Working direction, not approved brand or runtime output.** These editable SVGs test two sports-media compositions. Clubs, scorelines and player names in all samples are fictional. The typed GitBall header is a temporary placeholder while the separate custom identity is reviewed. Previously verified production templates, data and rendering are unchanged.
 
-[View the five-up contact sheet](../previews/editorial-match-study.svg) · [Compare actual score type treatments](type-comparison.svg)
+[View the rendered five-up PNG](../previews/editorial-match-study.png) · [Editable contact sheet SVG](../previews/editorial-match-study.svg) · [Compare actual score type treatments](type-comparison.svg)
 
 | Master | What it proves |
 | --- | --- |
@@ -40,4 +40,4 @@ inkscape design/templates/goal-light-no-scorer.svg --export-type=png \
   --export-width=390 --export-filename=/tmp/gitball-goal-390.png
 ```
 
-Author reviewed actual rendered 320 px images for all five cards and 390 px cards in the rasterized contact sheet. Long team names and double digits remained inside their column; the missing-scorer goal and 0–0 fixture remained distinguishable. This proves a design preview, not output inside a messaging or assistant app. Complete independent visual review and validate the final custom logo, wide/long names and channel-specific compression before switching production defaults.
+The second round tightens score spacing, aligns and enlarges scorer rows, removes redundant status, cuts the goal event panel on one side and wraps the longer goal team before the pitch gutter. Score-only 0–0 and nonzero unknown-scorer masters are 720×756 rather than 720×840. Author reviewed actual rendered 320 px images for all five cards and 390 px cards in the rasterized contact sheet. Long team names and double digits remained inside their column; the missing-scorer goal and 0–0 fixture remained distinguishable. This proves a design preview, not output inside a messaging or assistant app. Complete independent visual review and validate the final custom logo, wide/long names and channel-specific compression before switching production defaults.

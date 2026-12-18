@@ -56,6 +56,7 @@ class EditorialGoalTest(unittest.TestCase):
         for item in ("GOAL", "90+8′", "SCORE AFTER GOAL", "0–1", "Fictional demo · Not live"):
             self.assertIn(item, visible)
         self.assertIn("Chukwudumebi-Okafor", " ".join(visible))
+        self.assertIn("08 Jan 2026 UTC · Source: GitBall fictional replay", visible)
         self.assertEqual(self.call(timed, style="reference", out="text").stdout,
                          self.call(timed, out="text").stdout)
         light = self.call(DEMO / "editorial-goal-unknown.json", style="reference", theme="light")

@@ -202,7 +202,7 @@ def reference_goal(item, *, theme):
         txt(55, 786, "Sports, for everyone.", 20, secondary),
         txt(770, 786, status, 20, secondary, weight=600, anchor="end"),
         txt(55, 813, clipped(f'{match_date(date.fromisoformat(item["event_time"][:10]))} UTC · Source: {item["source"]}',
-                             660, 22), 19, secondary),
+                             715, 19), 19, secondary),
         "</g></svg>",
     ))
     return "\n".join(lines) + "\n"

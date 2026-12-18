@@ -160,6 +160,18 @@ def gateway_from_config(path):
     return answer
 
 
+def snapshot_from_path(path, source_zone, viewer_zone, source_label):
+    """Create the same timestamped route callback for legacy snapshot-only mode."""
+    source = ZoneInfo(source_zone)
+    viewer = ZoneInfo(viewer_zone)
+    matches = tuple(load_matches(json.loads(path.read_text(encoding='utf-8')), source))
+
+    def answer(event, received_at):
+        return reply(event['text'], matches, received_at, viewer, source_label, source_zone=source)
+
+    return answer
+
+
 def main():
     parser = argparse.ArgumentParser()
     mode = parser.add_mutually_exclusive_group(required=True)
@@ -180,13 +192,11 @@ def main():
     token = os.environ.get('GITBALL_TELEGRAM_TOKEN', '')
     if not re.fullmatch(r'\d+:[a-zA-Z0-9_-]+', token):
         parser.error('Set GITBALL_TELEGRAM_TOKEN to a valid bot token.')
-    answer = None
     if gateway_answer is None:
-        data = tuple(load_matches(json.loads(args.data.read_text(encoding='utf-8')), ZoneInfo(args.source_zone)))
-        zone = ZoneInfo(args.timezone)
-
-        def answer(prompt):
-            return reply(prompt, data, datetime.now(timezone.utc), zone, args.source)
+        try:
+            gateway_answer = snapshot_from_path(args.data, args.source_zone, args.timezone, args.source)
+        except (OSError, ValueError, TypeError, KeyError):
+            parser.error('Invalid local fixture snapshot or time zone.')
     api = make_api(token)
     try:
         bot = api('getMe', {})
@@ -195,7 +205,7 @@ def main():
         offset = 0
         while True:
             try:
-                offset, failures = poll_once(api, offset, bot, set(args.allow_chat), answer, gateway_answer=gateway_answer)
+                offset, failures = poll_once(api, offset, bot, set(args.allow_chat), None, gateway_answer=gateway_answer)
                 if failures:
                     print('A response could not be confirmed.', flush=True)
             except APIError:

@@ -487,16 +487,54 @@ def _openligadb_follow_options(cfg, now):
         return None
 
 
-def _chat_follow(command, event, cfg, now):
+def _follow_restriction(event, cfg):
+    """Return the existing scope gate without opening a cache or outbox."""
+    unavailable = "The subscription pilot is not configured for this chat."
     if not cfg.get("alerts_db") or event.get("platform") != "whatsapp":
-        return "The subscription pilot is not configured for this chat."
+        return unavailable
+    actor, chat = event.get("actor_id"), event.get("conversation_id")
+    if not isinstance(actor, str) or not isinstance(chat, str) or not actor or not chat:
+        return unavailable
+    if event["scope"] == "group":
+        if actor not in cfg.get("alert_admins", {}).get(chat, []):
+            return "Only a configured group administrator can change subscriptions or view follows."
+    elif actor != chat or (not cfg.get("synthetic_demo") and not WA_DM_ID.fullmatch(chat)):
+        return unavailable
+    return None
+
+
+def _chat_help(event, cfg):
+    lines = [
+        "⚽ *GitBall* · Sports, for everyone.",
+        "Try “Who dey play today?” or “Show results on 2025-08-16.”",
+        "Try /table for a snapshot table or /form Arsenal for recent results.",
+    ]
+    if event["scope"] == "group":
+        lines.append("Mention GitBall to ask, or reply to a recent GitBall message. "
+                     "When quoting someone else’s dated score, mention GitBall and use /factcheck.")
+    else:
+        lines.append("Reply to a dated score with /factcheck to check it against the source.")
+    restriction = _follow_restriction(event, cfg)
+    if restriction is None:
+        if cfg.get("bundesliga_cache"):
+            lines.append("To find a match, say “follow Bayern München”, then confirm its code. "
+                         "New follows need a fresh configured snapshot.")
+        lines.append("Use /follows to see saved matches and “unfollow #42” with a listed code to stop. "
+                     "This does not enable WhatsApp alert delivery.")
+    elif (event.get("platform") == "whatsapp" and event["scope"] == "group"
+          and cfg.get("alerts_db")):
+        lines.append("Only a configured group administrator can manage this group’s match follows.")
+    lines.append("Coverage depends on the configured football feed.")
+    return "\n".join(lines)
+
+
+def _chat_follow(command, event, cfg, now):
+    restriction = _follow_restriction(event, cfg)
+    if restriction is not None:
+        return restriction
     from alerts import Alerts, Destination
     group = event["scope"] == "group"
-    actor, chat = event["actor_id"], event["conversation_id"]
-    if group and actor not in cfg.get("alert_admins", {}).get(chat, []):
-        return "Only a configured group administrator can change subscriptions or view follows."
-    if not group and (actor != chat or (not cfg.get("synthetic_demo") and not WA_DM_ID.fullmatch(chat))):
-        return "The subscription pilot is not configured for this chat."
+    chat = event["conversation_id"]
     destination = Destination("whatsapp", chat, group=group, admin=group)
     if command["list"]:
         match_ids = Alerts(cfg["alerts_db"]).followed_matches("openligadb", destination)
@@ -579,12 +617,7 @@ def response(event, cfg, now=None):
     if re.fullmatch(r"/?(?:support|github|star)", raw, re.I):
         return "💜 *Support GitBall*\nIf GitBall helps, a GitHub star is appreciated:\n" + cfg["repo_url"]
     if re.fullmatch(r"/?(?:help|start|hi|hello|hey|how far|wetin you fit do)[?!]?", raw, re.I):
-        return ("⚽ *GitBall* · Sports, for everyone.\n"
-                "Try “Who dey play today?” or “Show results on 2025-08-16.”\n"
-                "Try /table for a snapshot table or /form Arsenal for recent results.\n"
-                "Reply to a dated score with /factcheck to check it against the source.\n"
-                "Say “follow Bayern München” to find match codes, or use /follows.\n"
-                "Coverage depends on the configured football feed.")
+        return _chat_help(event, cfg)
     if re.fullmatch(r"/?bundesliga(?: fixtures| scores)?", raw, re.I):
         return bundesliga(cfg, now)
     if subscription := MATCH_FOLLOW.fullmatch(raw):

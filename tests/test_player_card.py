@@ -53,3 +53,32 @@ class PlayerCardTest(TestCase):
             with self.subTest(report=report):
                 with self.assertRaises(ValueError):
                     render_player_card(report)
+
+    def test_opt_in_fan_presentation_uses_only_sourced_shots_and_goals(self):
+        report = fixture(4)
+        svg = ET.fromstring(render_player_card(report, presentation="fan"))
+        description = svg.find("s:desc", NS).text
+        self.assertTrue(description.startswith(comparison_text(report, presentation="fan")))
+        labels = [node.text for node in svg.findall(".//s:text", NS)]
+        for label in ("Shots", "Goals", "Recorded by Wyscout · not official totals",
+                      "Own goals and shootouts excluded"):
+            self.assertIn(label, labels)
+        for term in ("Shots: 4 · Goals: 1", "penalty attempts", "own goals",
+                     "not live", "not official totals", "CC BY 4.0", COLLECTION_URL, LICENSE_URL):
+            self.assertIn(term, description)
+        for term in ("Assist tags:", "Assist tags", "Goal tags", "Shot actions"):
+            self.assertNotIn(term, description)
+        self.assertIn("Assist counts are omitted", description)
+        self.assertIn("Assist tags: 0", comparison_text(report))
+        self.assertEqual(render_player_card(report), render_player_card(report, presentation="archive"))
+
+    def test_fan_does_not_bypass_archive_scope_or_missing_data(self):
+        report = fixture()
+        for invalid in (report | {"live": True}, report | {"year": 2024}):
+            with self.assertRaises(ValueError):
+                comparison_text(invalid, presentation="fan")
+        del report["players"][0]["shot_actions"]
+        with self.assertRaises(ValueError):
+            render_player_card(report, presentation="fan")
+        with self.assertRaises(ValueError):
+            comparison_text(fixture(), presentation="random")

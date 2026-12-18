@@ -32,3 +32,25 @@ CLI and from exact MCP SDK responses were byte-identical. A local Chromium
 rehearsal at 320 and 390 CSS pixels checked both row counts and verified no
 text overflow or overlap on those examples. This is local layout evidence,
 not actual WhatsApp sharing or consumer assistant qualification.
+
+## Fan-friendly headings (opt in)
+
+Use `--presentation fan` with `--format svg` or `--format text`. The
+same option is available as `presentation="fan"` on the local helpers.
+The default output and MCP report schema do not change.
+
+- **Shots** are shot events plus tagged free-kick shots and in-match
+  penalty attempts (not shots on target). A penalty shootout is excluded.
+- **Goals** are Wyscout's recorded in-match goals, excluding own goals
+  and shootouts. These are not the official tournament totals.
+- **Assists** are deliberately absent. The archive has one Messi assist
+  tag, while [FIFA's France–Argentina recap](https://inside.fifa.com/tournaments/mens/worldcup/2018russia/news/worldcupathome-france-argentina-russia-2018-3070044)
+  describes two. Neither is silently substituted for the other. Official
+  assists would need a separately qualified, consistently defined source
+  that covers every player in the comparison and permits redistribution.
+
+Keep the visible Wyscout scope and CC BY credit with the card. Use the
+accompanying text for the full attribution and metric definitions, including
+[Pappalardo & Massucco's archive](https://doi.org/10.6084/m9.figshare.c.4415000.v5);
+the underlying values are unchanged. Both versions remain historical and
+offline. See the [source method and pins](../analytics/PLAYER-COMPARISON.md#what-the-numbers-mean).

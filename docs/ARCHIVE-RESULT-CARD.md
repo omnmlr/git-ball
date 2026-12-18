@@ -22,3 +22,20 @@ fresh. Keep competition and source labels within 100 characters and team names
 within 70 characters for the renderer. The result is not live or automatically
 sent to a messaging service. Obtain any needed rights before sharing cards
 from your data source.
+
+## Ask a local MCP assistant for the same card
+
+With the [local GitBall connector](../INSTALL.md#connect-a-local-mcp-client)
+already verified, ask: “Find the recorded Manchester United vs Fulham result
+on 16 August 2024 and make a GitBall score card.” This example requires the
+2024/25 archive configured above. The assistant should use `find_results` to
+check the date and full home/away names, then call `make_result_card` with
+`date`, `home`, and `away`. It cannot select another file, save a file, or send
+the card.
+
+Hosts supporting embedded SVG resources can present the shareable image. Other
+clients can use the source-labelled `summary` in the JSON text response, even
+if they do not support structured results. The embedded `gitball://` URI is a
+local content identifier, not a link to open or share. To save the SVG
+yourself, use the CLI above. No named consumer UI, live sport or actual message
+delivery is implied.

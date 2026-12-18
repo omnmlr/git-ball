@@ -1,6 +1,7 @@
 """Read-only, local MCP tools over one explicitly configured football snapshot."""
 import argparse
 from datetime import date, datetime, timezone
+from hashlib import sha256
 import json
 import re
 from pathlib import Path
@@ -54,6 +55,10 @@ TOOLS = [
          {"through": DATE, "since": DATE, "team": PART["team"], "opponent": PART["team"],
           "limit": {"type": "integer", "minimum": 1, "maximum": 20, "default": 5}},
          ["through", "team"]),
+    tool("make_result_card", "Make a shareable SVG with text evidence for one unambiguous recorded "
+         "full-time result. Use find_results to discover the viewer date and exact home/away team names. "
+         "Read-only and not live; returns the card without saving or sending a file.",
+         {"date": DATE, "home": PART["team"], "away": PART["team"]}, ["date", "home", "away"]),
 ]
 COMPARE_TOOL = tool(
     "compare_players",
@@ -125,6 +130,12 @@ class Snapshot:
                     or not all(clean(item, 160) for item in selectors)):
                 raise ValueError("Choose two to four player names or source IDs.")
             return {**self.player_rollup.compare(selectors), "live": False}
+        if name == "make_result_card":
+            # Import after protocol definitions load; the graphics CLI also uses Snapshot.
+            from graphics.archive_result import recorded_card, result_caption
+
+            card = recorded_card(self, day=args["date"], home=args["home"], away=args["away"])
+            return {**card, "summary": result_caption(card), "live": False, "timezone": str(self.zone)}
         offset, limit = args.get("offset", 0), args.get("limit", 5 if name == "report_team_form" else 10)
         if type(offset) is not int or not 0 <= offset <= MAX_ROWS or type(limit) is not int or not 1 <= limit <= 20:
             raise ValueError("Offset must be 0–20000; limit must be 1–20.")
@@ -259,7 +270,17 @@ class ProtocolSession:
         if not isinstance(name, str) or name not in self.snapshot.schemas:
             return reply(request_id, code=-32602, message="Unknown tool")
         try:
-            result = tool_result(self.snapshot.query(name, params.get("arguments", {})), self.protocol)
+            value = self.snapshot.query(name, params.get("arguments", {}))
+            result = tool_result(value, self.protocol)
+            if name == "make_result_card":
+                from graphics.cards import render_card
+
+                svg = render_card(value)
+                digest = sha256(svg.encode("utf-8")).hexdigest()
+                result["content"].append({"type": "resource", "resource": {
+                    "uri": f"gitball://result-cards/{digest}.svg",
+                    "mimeType": "image/svg+xml", "text": svg,
+                }})
         except (ValueError, OverflowError) as err:
             result = tool_result(str(err), self.protocol, error=True)
         return reply(request_id, result=result)

@@ -1,0 +1,16 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="720" height="840" viewBox="0 0 720 840" role="img" aria-labelledby="title description">
+<title id="title">Full time · Harbour City v Northbridge · 3 to 1</title><desc id="description">Fictional teams and data. Design sample.</desc>
+<g font-family="Manrope, sans-serif"><rect width="720" height="840" fill="#100D16"/>
+<text x="44" y="68" fill="#FBF9FF" font-size="35" font-weight="700">GitBall</text><text x="676" y="64" fill="#C1B5CF" font-size="17" text-anchor="end" font-weight="700" letter-spacing="3">DESIGN SAMPLE</text><path d="M44 89H676" stroke="#423651"/>
+<path d="M0 192H720V551H0ZM360 192v359" fill="#181321" stroke="#423651"/><circle cx="360" cy="371" r="156" fill="none" stroke="#423651" stroke-width="1.3"/>
+<path d="M0 288h88v166H0m720-166h-88v166h88" fill="none" stroke="#423651" stroke-width="1.3"/>
+<text x="360" y="140" fill="#BAA0FF" font-size="28" text-anchor="middle" font-weight="700" letter-spacing="3">FULL TIME</text>
+<text x="360" y="176" fill="#C1B5CF" font-size="21" text-anchor="middle" font-weight="700" letter-spacing="3">SAT 19 DEC · CITY CUP</text>
+<text x="219" y="261" fill="#C1B5CF" font-size="25" text-anchor="middle" font-weight="700" letter-spacing="3">HAR</text><text x="501" y="261" fill="#C1B5CF" font-size="25" text-anchor="middle" font-weight="700" letter-spacing="3">NOR</text>
+<text x="219" y="430" fill="#FBF9FF" font-size="201" text-anchor="middle" font-family="Barlow Condensed, sans-serif" font-weight="700">3</text><text x="501" y="430" fill="#FBF9FF" font-size="201" text-anchor="middle" font-family="Barlow Condensed, sans-serif" font-weight="700">1</text>
+<path d="M340 362h40" stroke="#BAA0FF" stroke-width="9" stroke-linecap="square"/>
+<text x="219" y="489" fill="#FBF9FF" font-size="26" text-anchor="middle" font-weight="700">Harbour City</text><text x="501" y="489" fill="#FBF9FF" font-size="26" text-anchor="middle" font-weight="700">Northbridge</text>
+<path d="M360 588v123" stroke="#423651"/><text x="90" y="616" fill="#BAA0FF" font-size="27" text-anchor="end" font-variant-numeric="tabular-nums" font-weight="700">14′</text><text x="109" y="616" fill="#FBF9FF" font-size="27" font-weight="700">A. Okafor</text><text x="90" y="657" fill="#BAA0FF" font-size="27" text-anchor="end" font-variant-numeric="tabular-nums" font-weight="700">61′</text><text x="109" y="657" fill="#FBF9FF" font-size="27" font-weight="700">M. Bello</text><text x="90" y="698" fill="#BAA0FF" font-size="27" text-anchor="end" font-variant-numeric="tabular-nums" font-weight="700">83′</text><text x="109" y="698" fill="#FBF9FF" font-size="27" font-weight="700">J. Adeyemi</text><text x="420" y="616" fill="#BAA0FF" font-size="27" text-anchor="end" font-variant-numeric="tabular-nums" font-weight="700">72′</text><text x="439" y="616" fill="#FBF9FF" font-size="27" font-weight="700">D. Cole</text>
+<path d="M44 762H676" stroke="#423651"/><text x="44" y="804" fill="#C1B5CF" font-size="21" font-weight="700">Sports, for everyone.</text><text x="676" y="804" fill="#C1B5CF" font-size="19" text-anchor="end">Fictional match</text>
+
+</g></svg>

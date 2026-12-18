@@ -70,3 +70,9 @@ updates from an old persisted offset. Use a single poller per bot. The adapter
 stops if the journal is unavailable, invalid, bound to a different bot, full,
 or its local clock moves backwards. Restart only after the operator resolves
 the underlying condition; don't clear a working journal to force a retry.
+
+This is restart-only suppression, not Telegram offset recovery for an
+uninterrupted poller. Telegram may randomize the next update ID after a week
+without new updates. The existing in-memory poll offset does not detect that
+reset and can skip a newly issued lower ID. The local expiry/reuse test starts a
+fresh poller at offset zero; it does not qualify that continuously running case.

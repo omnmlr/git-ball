@@ -100,6 +100,42 @@ class ViewingCLI(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "must be a boolean"):
             ViewingRegistry.load(self.path)
 
+    def test_review_audit_is_territory_filtered_url_free_and_read_only(self):
+        def row(code, expires_at, *, country="NG", enabled=True,
+                verified_at="2026-12-01T16:00:00Z"):
+            return {"fixture_id": code, "country": country, "service": "Example service",
+                    "watch_url": "https://watch.example/opaque-path",
+                    "source_url": "https://watch.example/source-evidence",
+                    "verified_at": verified_at, "expires_at": expires_at, "enabled": enabled}
+
+        self.path.write_text(json.dumps({"approved_hosts": ["watch.example"], "entries": [
+            row("expired", TEST_AT),
+            row("renew", "2026-12-02T19:00:00Z"),
+            row("out-of-range", "2026-12-02T19:00:01Z"),
+            row("pending", "2026-12-03T19:00:00Z", verified_at="2026-12-02T19:00:00Z"),
+            row("disabled", "2026-12-01T17:00:00Z", enabled=False),
+            row("legacy id", "2026-12-02T19:00:00Z"),
+            row("other-territory", TEST_AT, country="GB"),
+        ]}))
+        before = self.path.read_bytes()
+        result = self.call("audit", "--country", "ng", "--horizon-hours", "24")
+        self.assertEqual(result["country"], "NG")
+        self.assertFalse(result["network_checked"])
+        self.assertEqual(result["counts"], {"active": 1, "expires-soon": 2, "expired": 1,
+                                           "not-yet-in-window": 1, "disabled": 1})
+        self.assertEqual([(r["fixture_id"], r["reasons"]) for r in result["review"]], [
+            ("expired", ["expired"]),
+            ("legacy id", ["expires-soon", "unreachable-watch-code"]),
+            ("renew", ["expires-soon"]),
+        ])
+        self.assertEqual(result["revision"], self.call("validate")["revision"])
+        self.assertNotIn("watch.example", json.dumps(result))
+        self.assertNotIn("opaque-path", json.dumps(result))
+        self.assertEqual(self.call("audit")["counts"]["expired"], 2)
+        self.assertIn("Review horizon", self.call("audit", "--horizon-hours", "169", status=2))
+        self.assertEqual(self.path.read_bytes(), before)
+        self.assertEqual(list(self.path.parent.iterdir()), [self.path])
+
     def test_refuses_write_to_a_symlink(self):
         link = self.path.with_name("symlink")
         link.symlink_to(self.path)

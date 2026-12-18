@@ -18,7 +18,7 @@ MAX_ROWS = 20_000
 RESULTS_URI = "ui://gitball/recorded-results-v1.html"
 RESULTS_MIME = "text/html;profile=mcp-app"
 RESULTS_RESOURCE = {"uri": RESULTS_URI, "name": "GitBall recorded results",
-                    "description": "Optional paginated rendering of recorded full-time snapshot results.",
+                    "description": "Optional paginated rendering of historical results and derived snapshot tables.",
                     "mimeType": RESULTS_MIME}
 RESULTS_UI_META = {"ui": {"prefersBorder": True, "csp": {
     "connectDomains": [], "resourceDomains": [], "frameDomains": [],
@@ -46,7 +46,7 @@ TOOLS = [
          "snapshot. Dates use the configured time zone.", PART, ["date_from", "date_to"], RESULTS_URI),
     tool("compute_standings", "Compute a 3/1/0 table from this snapshot through a source-calendar date. "
          "Not the official league table: no deductions or competition-specific tie-breaks.",
-         {"through": DATE, **PAGE}, ["through"]),
+         {"through": DATE, **PAGE}, ["through"], RESULTS_URI),
     tool("report_team_form", "Report recent completed matches for a named team, optionally versus "
          "one opponent, with optional inclusive source-calendar start date, period totals and a bounded "
          "recent-match sample. Use full names from the snapshot. "

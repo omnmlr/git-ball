@@ -64,6 +64,8 @@ class TestGitBallMcp(unittest.TestCase):
                                  rpc(4, "resources/read", {"uri": "ui://gitball/recorded-results-v1.html"}),
                                  rpc(5, "resources/read", {"uri": "ui://gitball/not-a-resource"}))
         result_tool = next(entry for entry in replies[1]["result"]["tools"] if entry["name"] == "find_results")
+        table_tool = next(t for t in replies[1]["result"]["tools"] if t["name"] == "compute_standings")
+        self.assertEqual(result_tool["_meta"]["ui"], table_tool["_meta"]["ui"])
         listed = replies[2]["result"]["resources"]
         resource = replies[3]["result"]["contents"][0]
         self.assertEqual([r["uri"] for r in listed], [result_tool["_meta"]["ui"]["resourceUri"]])

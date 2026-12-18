@@ -20,6 +20,10 @@ p{margin:4px 0;color:var(--muted)}
 #facts,#source{font-size:.82rem}
 ol{padding:0;margin:12px 0;list-style:none;display:grid;gap:6px;max-height:440px;overflow-y:auto;overscroll-behavior:contain}
 li{display:grid;grid-template-columns:minmax(0,1fr) minmax(52px,auto) minmax(0,1fr);gap:4px 8px;align-items:center;background:var(--panel);border-radius:10px;padding:8px;min-width:0}
+.standing{grid-template-columns:2.35em minmax(0,1fr) 2.8em 3em 3em;padding-inline:5px;column-gap:4px;font-variant-numeric:tabular-nums}
+.labels{color:var(--muted);font-weight:700;font-size:.76rem}
+.stat{text-align:right;font-size:.82rem}
+.points{font-weight:750;color:var(--accent)}
 time{grid-column:1/-1;color:var(--muted);font-size:.76rem}
 .team{min-width:0;line-height:1.25}
 .away{text-align:right}
@@ -37,6 +41,9 @@ button:focus-visible,ol:focus-visible{outline:2px solid var(--accent);outline-of
   <h1 id="title">Recorded results</h1>
   <p id="facts"></p>
   <p id="status" role="status" aria-live="polite">Waiting for the match results.</p>
+  <div id="table-labels" class="standing labels" style="display:grid" aria-hidden="true" hidden>
+    <span>Rank</span><span>Club</span><span class="stat">P</span><span class="stat">GD</span><span class="stat">Pts</span>
+  </div>
   <ol id="matches" tabindex="0" aria-label="Recorded matches" hidden></ol>
   <div id="controls" class="controls" hidden>
     <button id="previous" type="button">Previous</button>
@@ -66,6 +73,9 @@ button:focus-visible,ol:focus-visible{outline:2px solid var(--accent);outline-of
     send({method:'ui/notifications/size-changed',params:{height}});
   }
   function safeInput(value) {
+    if (value && date(value.through) && value.date_from === undefined && value.date_to === undefined) {
+      return {through:value.through};
+    }
     if (!value || !date(value.date_from) || !date(value.date_to)) return undefined;
     return {date_from:value.date_from, date_to:value.date_to,
       ...(label(value.team,120) ? {team:value.team} : {})};
@@ -74,6 +84,10 @@ button:focus-visible,ol:focus-visible{outline:2px solid var(--accent);outline-of
     return row && date(row.date) && label(row.home,120) && label(row.away,120) &&
       row.status === 'recorded_full_time' && Array.isArray(row.score) && row.score.length === 2 &&
       row.score.every(value => num(value, 0, 9999));
+  }
+  function safeStanding(row) {
+    return row && label(row.team,120) && num(row.snapshot_rank,1,20000) &&
+      num(row.played,0,20000) && num(row.gd,-200000000,200000000) && num(row.points,0,60000);
   }
   function controls() {
     get('controls').hidden = !args || !page || (!page.offset && page.next_offset === null);
@@ -93,8 +107,12 @@ button:focus-visible,ol:focus-visible{outline:2px solid var(--accent);outline-of
   }
   function show(result) {
     const output = result?.structuredContent;
+    const standings = output?.kind === 'derived_snapshot_table';
+    const items = standings ? output.table : output?.items;
     if (result?.isError || !output || output.live !== false || !label(output.source,200) ||
-        !Array.isArray(output.items) || output.items.length > 20 || !output.items.every(safeRow) ||
+        standings !== Boolean(args?.through) ||
+        (standings && (!date(output.through_source_date) || !label(output.source_timezone,100))) ||
+        !Array.isArray(items) || items.length > 20 || !items.every(standings ? safeStanding : safeRow) ||
         !num(output.limit,1,20) || !num(output.offset,0,20000) || !num(output.total,0,20000) ||
         (output.next_offset !== null && !num(output.next_offset,output.offset + 1,20000))) {
       failure('Results could not be displayed. Use the text result in chat.');
@@ -102,10 +120,28 @@ button:focus-visible,ol:focus-visible{outline:2px solid var(--accent);outline-of
     }
     page = output;
     get('scope').textContent = output.synthetic ? 'Demo data · Not live' : 'Historical · Not live';
-    get('facts').textContent = args ? `${args.date_from} to ${args.date_to}${args.team ? ' · ' + args.team : ''}` : '';
+    get('title').textContent = standings ? 'Snapshot standings' : 'Recorded results';
+    get('table-labels').hidden = !standings || !items.length;
+    get('facts').textContent = standings ? `Through ${output.through_source_date} · ${output.source_timezone} · Not official`
+      : args ? `${args.date_from} to ${args.date_to}${args.team ? ' · ' + args.team : ''}` : '';
     const list = get('matches');
     list.replaceChildren();
-    for (const row of output.items) {
+    list.setAttribute('aria-label', standings ? 'Snapshot standings' : 'Recorded matches');
+    for (const row of items) {
+      if (standings) {
+        const rank = create('span',String(row.snapshot_rank));
+        const played = create('span',String(row.played),'stat');
+        const difference = create('span',(row.gd > 0 ? '+' : '') + row.gd,'stat');
+        const points = create('span',String(row.points),'stat points');
+        rank.setAttribute('aria-label', 'Rank ' + row.snapshot_rank);
+        played.setAttribute('aria-label', 'Played ' + row.played);
+        difference.setAttribute('aria-label', 'Goal difference ' + row.gd);
+        points.setAttribute('aria-label', row.points + ' points');
+        const item = create('li','','standing');
+        item.append(rank, create('span',row.team,'team'), played, difference, points);
+        list.append(item);
+        continue;
+      }
       const item = create('li','');
       const when = create('time',row.date + (row.date_basis === 'source_date' ? ' · source date' : ''));
       when.dateTime = row.date;
@@ -115,12 +151,13 @@ button:focus-visible,ol:focus-visible{outline:2px solid var(--accent);outline-of
       list.append(item);
     }
     list.scrollTop = 0;
-    list.hidden = output.items.length === 0;
-    get('status').textContent = output.items.length
-      ? `${output.offset + 1}–${output.offset + output.items.length} of ${output.total} recorded results`
-      : 'No recorded results on this page.';
+    list.hidden = items.length === 0;
+    get('status').textContent = items.length
+      ? `${output.offset + 1}–${output.offset + items.length} of ${output.total} ${standings ? 'clubs' : 'recorded results'}`
+      : standings ? 'No clubs on this page.' : 'No recorded results on this page.';
     get('source').textContent = `Source: ${output.source} · Snapshot only` +
-      (output.conflicting_fixtures_excluded > 0 ? ' · Conflicting records excluded' : '');
+      (output.conflicting_fixtures_excluded > 0 ? ' · Conflicting records excluded' : '') +
+      (standings ? ' · 3/1/0 points; no official deductions or tie-breaks' : '');
     controls();
     fit();
   }
@@ -133,7 +170,7 @@ button:focus-visible,ol:focus-visible{outline:2px solid var(--accent);outline-of
     }, 8000)};
     get('status').textContent = 'Loading results…';
     controls();
-    send({id,method:'tools/call',params:{name:'find_results', arguments:{...args,offset,limit:page.limit}}});
+    send({id,method:'tools/call',params:{name:args.through ? 'compute_standings' : 'find_results', arguments:{...args,offset,limit:page.limit}}});
   }
   get('next').addEventListener('click',() => fetchPage(page?.next_offset));
   get('previous').addEventListener('click',() => fetchPage(Math.max(0,page.offset-page.limit)));
@@ -162,6 +199,8 @@ button:focus-visible,ol:focus-visible{outline:2px solid var(--accent);outline-of
       page = undefined;
       args = safeInput(m.params?.arguments);
       get('scope').textContent = 'Snapshot · Not live';
+      get('title').textContent = args?.through ? 'Snapshot standings' : 'Recorded results';
+      get('table-labels').hidden = true;
       get('facts').textContent = '';
       get('source').textContent = '';
       get('matches').replaceChildren();

@@ -5,6 +5,9 @@ import {createServer} from 'node:http';
 import {resolve} from 'node:path';
 import {pathToFileURL} from 'node:url';
 
+const standings=process.argv.includes('--standings');
+const name=standings ? 'compute_standings' : 'find_results';
+const count=standings ? '5 clubs' : '2 recorded results';
 const sdk=process.env.GITBALL_TEST_MCP_SDK;
 const browser=process.env.GITBALL_HEADLESS_CHROMIUM;
 assert.ok(sdk && browser, 'Set GITBALL_TEST_MCP_SDK (package directory) and GITBALL_HEADLESS_CHROMIUM (executable).');
@@ -20,13 +23,13 @@ await client.connect(transport);
 let host;
 try {
   const [{tools},{resources}]=await Promise.all([client.listTools(),client.listResources()]);
-  const uri=tools.find(x=>x.name==='find_results')._meta.ui.resourceUri;
+  const uri=tools.find(x=>x.name===name)._meta.ui.resourceUri;
   assert.equal(resources[0].uri,uri);
   const {contents:[resource]}=await client.readResource({uri});
   assert.equal(resource.mimeType,'text/html;profile=mcp-app');
   assert.deepEqual(resource._meta.ui.csp.connectDomains,[]);
-  const args={date_from:'2025-08-16',date_to:'2025-08-17',limit:1};
-  const initial=await client.callTool({name:'find_results',arguments:args});
+  const args=standings ? {through:'2025-08-17',limit:1} : {date_from:'2025-08-16',date_to:'2025-08-17',limit:1};
+  const initial=await client.callTool({name,arguments:args});
   assert.deepEqual(JSON.parse(initial.content[0].text),initial.structuredContent);
   const offsets=[];
   let config;
@@ -35,6 +38,7 @@ try {
   const q=id=>document.getElementById(id), state=()=>({
     width:innerWidth,scroll:document.documentElement.scrollWidth,
     theme:document.documentElement.dataset.theme,rows:q('matches').innerText,
+    title:q('title').innerText, facts:q('facts').innerText, labels:q('table-labels').hidden,
     scope:q('scope').innerText,status:q('status').innerText,
     source:q('source').innerText,hidden:q('matches').hidden,controlsHidden:q('controls').hidden,
   });
@@ -42,11 +46,11 @@ try {
   const watch=new MutationObserver(()=>{
     if(finished)return;
     const s=q('status').textContent;
-    if(!first&&s==='1–1 of 2 recorded results'){
+    if(!first&&s==='1–1 of ${count}'){
       first=state();q('next').click();
-    }else if(first&&!second&&s==='2–2 of 2 recorded results'){
+    }else if(first&&!second&&s==='2–2 of ${count}'){
       second=state();q('previous').click();
-    }else if(second&&!back&&s==='1–1 of 2 recorded results'){
+    }else if(second&&!back&&s==='1–1 of ${count}'){
       back=state();
       parent.postMessage({nextQueryPlease:true},'*');
     }else if(back&&s==='Loading results…'){
@@ -75,7 +79,7 @@ addEventListener('message',async e=>{
     const r=await fetch('/page',{method:'POST',body:JSON.stringify(v.params)}).then(r=>r.json());
     send({id:v.id,result:r});
   }
-  if(v?.nextQueryPlease===true)send({method:'ui/notifications/tool-input',params:{arguments:{date_from:'2025-09-01',date_to:'2025-09-01'}}});
+  if(v?.nextQueryPlease===true)send({method:'ui/notifications/tool-input',params:{arguments:${quote(standings ? {through:'2025-08-16'} : {date_from:'2025-09-01',date_to:'2025-09-01'})}}});
   if(Array.isArray(v?.report))document.body.dataset.report=JSON.stringify(v.report);
 });
 frame.srcdoc=${quote(resource.text.replace('</body>',probe+'</body>'))};
@@ -89,7 +93,7 @@ document.body.append(frame);
         for await(const piece of req){size+=piece.length;assert.ok(size<=2048);chunks.push(piece);}
         const input=JSON.parse(Buffer.concat(chunks));
         const offset=input.arguments.offset;
-        assert.deepEqual(input,{name:'find_results',arguments:{...args,offset}});
+        assert.deepEqual(input,{name,arguments:{...args,offset}});
         assert.ok(offset===0||offset===1);
         offsets.push(offset);
         res.setHeader('Content-Type','application/json');
@@ -116,8 +120,15 @@ document.body.append(frame);
       assert.equal(s.width,width);assert.ok(s.scroll<=width);assert.equal(s.theme,theme);
       assert.equal(s.scope,'Demo data · Not live');
     }
-    assert.match(first.rows,/Aston Villa/);
-    assert.match(second.rows,/Manchester United/);
+    assert.match(first.rows,standings ? /Arsenal/ : /Aston Villa/);
+    assert.match(second.rows,standings ? /Aston Villa/ : /Manchester United/);
+    if(standings){
+      assert.equal(first.title,'Snapshot standings');
+      assert.match(first.facts,/2025-08-17.*Not official/);
+      assert.match(first.source,/no official deductions or tie-breaks/);
+      assert.equal(first.labels,false);
+      assert.equal(waiting.labels,true);
+    }
     assert.deepEqual(back,first);
     assert.equal(waiting.rows,'');
     assert.equal(waiting.source,'');
@@ -125,7 +136,7 @@ document.body.append(frame);
     assert.equal(waiting.controlsHidden,true);
     assert.equal(waiting.status,'Loading results…');
     assert.deepEqual(offsets.slice(start),[1,0]);
-    console.log(`GitBall results card: ${width}px ${theme}, next + previous with real MCP tool calls`);
+    console.log(`GitBall ${name} card: ${width}px ${theme}, next + previous with real MCP tool calls`);
   }
 } finally {
   await client.close();

@@ -101,6 +101,25 @@ The demo can create a separate group preference by adding global flags
 `--group demo-group --group-admin` before the command. These flags simulate
 operator-supplied authority and must not be exposed to public callers.
 
+## Optional WhatsApp requested AI mode
+
+This setting is off by default. A self-hosting operator who already configured
+the private `favorites_config` above can explicitly add
+`"ai_preferences_enabled": true` to the gateway configuration. The existing
+local key and database are reused; there is no model credential, provider
+setup, or account linking for this setting.
+
+In your own allowlisted, verified WhatsApp DM, use `/aimode` to check the
+requested mode or `/aimode sports-only`, `/aimode minimal-ai`, or
+`/aimode full-ai` to change it. The default is Sports Only. Changes leave
+favorite teams intact and share the existing replay and ordering checks.
+A group command or unverified identity cannot read or write private modes.
+Favorite-team exports still contain only team names.
+
+Selecting a mode only saves a private preference. It does not enable inference,
+verify availability or grant provider consent. This adapter still answers
+ordinary sports questions without AI, and does not accept API keys or secrets.
+
 ## Reuse from a trusted adapter
 
 ```python

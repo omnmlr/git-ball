@@ -3,7 +3,7 @@
 Python 3.10+ and a working system IANA time-zone database (for example, standard Linux or macOS) are required. No account, server, or paid API is required.
 
 ```sh
-python3 gitball.py --data examples/synthetic.json --now 2025-08-16T18:30:00+01:00 --whatsapp-fixture examples/addressed.json
+python3 gitball.py --data examples/synthetic.json --source 'Synthetic demo' --now 2025-08-16T18:30:00+01:00 --whatsapp-fixture examples/addressed.json
 python3 -m unittest discover -s tests -v
 ```
 

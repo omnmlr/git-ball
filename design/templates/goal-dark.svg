@@ -1,0 +1,18 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="720" height="840" viewBox="0 0 720 840" role="img" aria-labelledby="title description">
+<title id="title">Goal · Harbour City · 67 minutes · HAR 2 – 1 NOR</title><desc id="description">Fictional match alert. Not live.</desc>
+<g font-family="Manrope, sans-serif"><rect width="720" height="840" fill="#100D16"/>
+<text x="44" y="68" fill="#FBF9FF" font-size="35" font-weight="700">GitBall</text><text x="676" y="64" fill="#C1B5CF" font-size="17" text-anchor="end" font-weight="700" letter-spacing="3">DESIGN SAMPLE</text><path d="M44 89H676" stroke="#423651"/>
+<path d="M44 122H676V536H44Z" fill="#181321"/>
+<path d="M600 122v414m-178 0a178 178 0 0 1 178-178m0-129h76m-76 94h76" fill="none" stroke="#423651" stroke-width="1.4"/>
+<path d="M44 122h56" stroke="#BAA0FF" stroke-width="5"/>
+<text x="70" y="168" fill="#C1B5CF" font-size="19" font-weight="700" letter-spacing="3">CITY CUP</text><text x="649" y="168" fill="#BAA0FF" font-size="25" text-anchor="end" font-weight="700">67′</text>
+<text x="68" y="368" fill="#FBF9FF" font-size="176" font-family="Barlow Condensed, sans-serif" font-weight="700">GOAL</text>
+<text x="70" y="424" fill="#FBF9FF" font-size="42" font-family="Barlow Condensed, sans-serif" font-weight="700">Adaeze Okafor</text>
+<text x="70" y="465" fill="#C1B5CF" font-size="23" >Harbour City</text>
+<path d="M44 583H676" stroke="#423651"/>
+<text x="44" y="628" fill="#C1B5CF" font-size="18" font-weight="700" letter-spacing="3">SCORE AFTER GOAL</text>
+<text x="44" y="701" fill="#FBF9FF" font-size="66" font-family="Barlow Condensed, sans-serif" font-weight="700">HAR 2 – 1 NOR</text>
+<text x="676" y="691" fill="#C1B5CF" font-size="21" text-anchor="end" font-weight="700">Harbour City lead</text>
+<path d="M44 762H676" stroke="#423651"/><text x="44" y="804" fill="#C1B5CF" font-size="21" font-weight="700">Sports, for everyone.</text><text x="676" y="804" fill="#C1B5CF" font-size="19" text-anchor="end">Fictional match</text>
+
+</g></svg>

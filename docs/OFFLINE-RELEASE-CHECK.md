@@ -30,8 +30,8 @@ separate historical source and sandboxed MCP card checks.
 
 Run these smaller checks from the repository root if you only need messaging
 evidence. The common prerequisites are Python 3.10+, Node.js 22.16+ (for
-Discord's built-in SQLite), and system IANA time zones. For one combined check,
-run `node scripts/check-messaging-core.mjs`: it requires the same sourced
+Discord's built-in SQLite), and system IANA time zones. On main at `ddbb2ae` or later,
+run `node scripts/check-messaging-core.mjs` for one combined check. It requires the same sourced
 synthetic result in five replies across the three adapters, starts no provider
 connection or socket, and cannot establish live delivery. The individual
 checks below give more targeted evidence.

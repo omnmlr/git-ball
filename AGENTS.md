@@ -11,3 +11,7 @@ GitBall is a free sports companion, focused on trustworthy football evidence.
 ## Engineering
 
 The existing snapshot parser, messaging gateway and offline research are shared foundations. Add tests at real process entry points, preserve the distinction between simulated and live evidence, and keep logs free of credentials or private messages. Pairing, public hosting, sending real messages, or spending money require separate authorization.
+
+## Consumer-facing design work
+
+Before changing graphics, messages, onboarding, settings, or the assistant UI, follow [DESIGN.md](DESIGN.md) and the mandatory [GitBall design skill](design/SKILL.md). Use [the design tokens](design/tokens.json), preserve source truth, and submit before/after rendered evidence and an independent [visual review](design/review.md). A test pass alone does not qualify a look or named consumer client.

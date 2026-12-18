@@ -69,12 +69,16 @@ class PidginFixtureTests(unittest.TestCase):
         self.assertIn("Chelsea FC 2–1 Leeds United FC (FT)", self.gateway("Show Chelsea results today"))
         for live_prompt in ("Abeg, who dey win Chelsea match?",
                             "Who is winning the Chelsea match?",
-                            "Who is ahead in Chelsea vs Leeds?"):
+                            "Who is ahead in Chelsea vs Leeds?",
+                            f"Who is winning the Chelsea match on {self.today}?",
+                            "Abeg, who dey win Chelsea match in the final five minutes?"):
             with self.subTest(live_prompt=live_prompt):
                 self.assertEqual(self.gateway(live_prompt).strip(),
                                  "Live scores are unavailable: no live feed is configured.")
         result = self.gateway("Show completed Chelsea results on " + self.today)
         self.assertIn("Chelsea FC 2–1 Leeds United FC (FT)", result)
+        self.assertIn("Chelsea FC 2–1 Leeds United FC (FT)",
+                      self.gateway("Who won the Chelsea match on " + self.today + "?"))
         scheduled = self.gateway("Who dey play tomorrow?")
         self.assertIn("Aston Villa", scheduled)  # day schedule may show unknown kickoff
         self.assertIn("Tottenham", scheduled)

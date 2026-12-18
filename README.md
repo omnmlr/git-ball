@@ -13,7 +13,7 @@ Send your assistant the repository link and ask: “Set up GitBall in this app a
 Python 3.10+ and an IANA time-zone database are required. No token, server, or paid API is needed.
 
 ```sh
-python3 gitball.py --data examples/synthetic.json \
+python3 gitball.py --data examples/synthetic.json --source 'Synthetic demo' \
   --now 2025-08-16T18:30:00+01:00 \
   --whatsapp-fixture examples/addressed.json
 ```

@@ -57,6 +57,8 @@ class TestGitBallMcp(unittest.TestCase):
         self.assertIsNone(data["observed_at"])
         self.assertEqual(data["items"][0]["score"], [0, 0])
         self.assertEqual(data["next_offset"], 1)
+        self.assertEqual(data["requested_filter"],
+                         {"date_from": "2025-08-16", "date_to": "2025-08-17", "team": None})
         self.assertEqual(values[3]["result"]["structuredContent"]["items"][0]["score"], [0, 1])
 
     def test_read_only_mcp_app_resource_and_text_fallback(self):
@@ -64,6 +66,8 @@ class TestGitBallMcp(unittest.TestCase):
                                  rpc(4, "resources/read", {"uri": "ui://gitball/recorded-results-v1.html"}),
                                  rpc(5, "resources/read", {"uri": "ui://gitball/not-a-resource"}))
         result_tool = next(entry for entry in replies[1]["result"]["tools"] if entry["name"] == "find_results")
+        table_tool = next(t for t in replies[1]["result"]["tools"] if t["name"] == "compute_standings")
+        self.assertEqual(result_tool["_meta"]["ui"], table_tool["_meta"]["ui"])
         listed = replies[2]["result"]["resources"]
         resource = replies[3]["result"]["contents"][0]
         self.assertEqual([r["uri"] for r in listed], [result_tool["_meta"]["ui"]["resourceUri"]])

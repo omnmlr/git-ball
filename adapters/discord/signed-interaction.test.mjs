@@ -1,5 +1,7 @@
 import assert from 'node:assert/strict';
-import {mkdtempSync, rmSync} from 'node:fs';
+import {mkdtempSync, rmSync, writeFileSync} from 'node:fs';
+import {fileURLToPath} from 'node:url';
+import {createLoopbackIngress, localGateway} from './private-ingress.mjs';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 import test from 'node:test';
@@ -93,4 +95,59 @@ test('clock rollback cannot reopen a pruned replay window', t => {
   fixture.restart();
   fixture.setClock(sampleClock);
   assert.equal(fixture.handler()(oldPing).status, 503);
+});
+
+test('signed local HTTP runs the real gateway and never uses a remote Discord callback', async t => {
+  const dir = mkdtempSync(join(tmpdir(), 'gitball-discord-http-'));
+  const config = join(dir,'gateway.json');
+  writeFileSync(config,JSON.stringify({
+    data:fileURLToPath(new URL('../../examples/synthetic.json',import.meta.url)),
+    quota_db:join(dir,'quota.sqlite3'), source:'Synthetic HTTP snapshot',
+    repo_url:'https://github.com/omnmlr/git-ball',
+  }),{mode:0o600});
+  const journal = createReplayJournal(join(dir,'seen.sqlite3'));
+  t.after(() => {journal.close();rmSync(dir,{recursive:true,force:true});});
+  const keyring = fixtureKeyring();
+  const answer = localGateway({config,quotaKey:'offline-test-key-not-a-real-secret-000'});
+  const handle = createSignedInteractionHandler({applicationId:'1500',guildChannels:[['1000','1001']],
+    publicKeyHex:keyring.publicKeyHex,journal,clock:() => sampleClock,answer});
+  const listener = await createLoopbackIngress({handle}).listen();
+  t.after(listener.close);
+  const base = 'http://127.0.0.1:' + listener.port;
+  function send(raw, path='/interactions') {
+    const {signature,timestamp} = keyring.request(raw);
+    return fetch(base+path,{method:'POST',headers:{'x-signature-timestamp':timestamp,
+      'x-signature-ed25519':signature,'content-type':'application/json'},body:raw});
+  }
+  const historical = {...event,data:{...event.data,
+    options:[{type:3,name:'ask',value:'Results on 2025-08-17'}]}};
+  assert.equal((await send(ping,'/')).status,404);
+  assert.deepEqual(await (await send(ping)).json(),{type:1});
+  assert.equal((await send(encode({...historical,channel_id:'1009'}))).status,403);
+  const result = await send(encode(historical));
+  assert.equal(result.status,200);
+  const body = await result.json();
+  assert.equal(body.type,4);
+  assert.equal(body.data.flags,64);
+  assert.deepEqual(body.data.allowed_mentions,{parse:[],replied_user:false});
+  assert.match(body.data.content,/Manchester United 0–1 Arsenal \(FT\)/);
+  assert.match(body.data.content,/Synthetic HTTP snapshot \(snapshot, not live\)/);
+  assert.equal((await send(encode(historical))).status,409);
+});
+
+test('request budget aborts a slow local handler without a late response', async t => {
+  let aborted = false;
+  const listener = await createLoopbackIngress({budgetMs:250,handle:(_,signal) => new Promise(resolve => {
+    signal.addEventListener('abort',() => {
+      aborted = true;
+      resolve({status:200,body:{late:true}});
+    },{once:true});
+  })}).listen();
+  t.after(listener.close);
+  const res = await fetch('http://127.0.0.1:'+listener.port+'/interactions',{
+    method:'POST',headers:{'x-signature-timestamp':'fixture','x-signature-ed25519':'fixture'},body:'{}',
+  });
+  assert.equal(res.status,503);
+  assert.equal(aborted,true);
+  assert.equal((await res.json()).late,undefined);
 });

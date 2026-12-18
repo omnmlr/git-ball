@@ -23,6 +23,8 @@ Demo data: Fictional teams and players</desc>
 <text x="59" y="244" fill="#191622" text-anchor="start" font-family="Inter, DejaVu Sans, sans-serif" font-weight="750" font-size="51">Kano Foundry XI</text>
 <text x="60" y="292" fill="#5B536B" text-anchor="start" font-family="Inter, DejaVu Sans, sans-serif" font-weight="550" font-size="35">vs Eko Harbour XI</text>
 <path d="M60 324H1020" stroke="#9286AE" stroke-width="2"/>
+<rect x="232" y="46" width="103" height="42" rx="3" fill="#F6F3FC" stroke="#9286AE"/>
+<text x="284" y="76" fill="#5D35BC" text-anchor="middle" font-family="Inter, DejaVu Sans, sans-serif" font-weight="700" font-size="29">Demo</text>
 <text x="60" y="381" fill="#5B536B" text-anchor="start" font-family="Inter, DejaVu Sans, sans-serif" font-weight="500" font-size="36">Formation not available</text>
 <path d="M62 440H502" stroke="#9286AE" stroke-width="2"/>
 <g><title>31 Nasira Ahmed</title>
@@ -50,10 +52,10 @@ Demo data: Fictional teams and players</desc>
 <text x="134" y="951" fill="#191622" text-anchor="start" font-family="Inter, DejaVu Sans, sans-serif" font-weight="650" font-size="36">Ijeoma Ogbuehi-</text>
 <text x="134" y="986" fill="#191622" text-anchor="start" font-family="Inter, DejaVu Sans, sans-serif" font-weight="650" font-size="36">Nwankwo</text>
 </g>
-<path d="M62 1000H502" stroke="#9286AE" stroke-width="2"/>
+<path d="M62 1038H502" stroke="#9286AE" stroke-width="2"/>
 <g><title>5 Fadima Usman</title>
-<text x="62" y="1064" fill="#5D35BC" text-anchor="start" font-family="Barlow Condensed, DejaVu Sans, sans-serif" font-weight="700" font-size="52">5</text>
-<text x="134" y="1063" fill="#191622" text-anchor="start" font-family="Inter, DejaVu Sans, sans-serif" font-weight="650" font-size="36">Fadima Usman</text>
+<text x="62" y="1102" fill="#5D35BC" text-anchor="start" font-family="Barlow Condensed, DejaVu Sans, sans-serif" font-weight="700" font-size="52">5</text>
+<text x="134" y="1101" fill="#191622" text-anchor="start" font-family="Inter, DejaVu Sans, sans-serif" font-weight="650" font-size="36">Fadima Usman</text>
 </g>
 <path d="M572 440H1012" stroke="#9286AE" stroke-width="2"/>
 <g><title>13 Maryam Danjuma</title>

@@ -23,6 +23,8 @@ Demo data: Fictional teams and players</desc>
 <text x="59" y="244" fill="#F7F5FF" text-anchor="start" font-family="Inter, DejaVu Sans, sans-serif" font-weight="750" font-size="51">Eko Harbour XI</text>
 <text x="60" y="292" fill="#C4BACF" text-anchor="start" font-family="Inter, DejaVu Sans, sans-serif" font-weight="550" font-size="35">vs Kano Foundry XI</text>
 <path d="M60 324H1020" stroke="#8473A0" stroke-width="2"/>
+<rect x="232" y="46" width="103" height="42" rx="3" fill="#211733" stroke="#8473A0"/>
+<text x="284" y="76" fill="#C5A9FF" text-anchor="middle" font-family="Inter, DejaVu Sans, sans-serif" font-weight="700" font-size="29">Demo</text>
 <text x="1020" y="288" fill="#C5A9FF" text-anchor="end" font-family="Barlow Condensed, DejaVu Sans, sans-serif" font-weight="750" font-size="49">4-3-3</text>
 <rect x="60" y="350" width="960" height="830" rx="14" fill="#211733"/>
 <g fill="none" stroke="#8473A0" stroke-opacity=".55" stroke-width="3" aria-hidden="true"><rect x="90" y="376" width="900" height="778" rx="2"/><path d="M90 765H990M342 376V480H738V376M435 376V420H645V376M342 1154V1050H738V1154M435 1154V1110H645V1154"/><circle cx="540" cy="765" r="97"/></g>

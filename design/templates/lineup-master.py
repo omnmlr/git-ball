@@ -122,6 +122,10 @@ def render(data, theme):
         text(60, 292, "vs " + short(data["opponent"], 37), 35, 550, fill=secondary, max_width=730),
         line(60, 324, 1020, 324),
     ]
+    if data["sample"]:
+        # Mark fictional content near the masthead so a cropped graphic remains identifiable.
+        art.append(f'<rect x="232" y="46" width="103" height="42" rx="3" fill="{surface}" stroke="{rule}"/>')
+        art.append(text(284, 76, "Demo", 29, 700, fill=accent, align="middle"))
     if data["formation"]:
         art.extend([
             text(1020, 288, data["formation"], 49, 750, fill=accent, align="end",
@@ -152,16 +156,19 @@ def render(data, theme):
                 art.append("</g>")
     else:
         art.append(text(60, 381, "Formation not available", 36, 500, fill=secondary))
-        for i, player in enumerate(players):
-            column, row = divmod(i, 6)
-            x, y = 62 + column * 510, 440 + row * 112
-            art.append(line(x, y, x + 440, y))
-            art.append(f'<g><title>{escape(str(player["number"]) + " " + player["name"])}</title>')
-            art.append(text(x, y + 64, str(player["number"]), 52, 700, fill=accent,
-                            family="Barlow Condensed, DejaVu Sans, sans-serif"))
-            for j, part in enumerate(lines(player["name"], 19)):
-                art.append(text(x + 72, y + 63 + j * 35, part, 36, 650, max_width=360))
-            art.append("</g>")
+        for column in range(2):
+            prepared = [(player, lines(player["name"], 19)) for player in players[column * 6:(column + 1) * 6]]
+            extra = min(38, 100 // max(1, sum(len(wrap) > 1 for _, wrap in prepared[:-1])))
+            x, y = 62 + column * 510, 440
+            for player, wrap in prepared:
+                art.append(line(x, y, x + 440, y))
+                art.append(f'<g><title>{escape(str(player["number"]) + " " + player["name"])}</title>')
+                art.append(text(x, y + 64, str(player["number"]), 52, 700, fill=accent,
+                                family="Barlow Condensed, DejaVu Sans, sans-serif"))
+                for j, part in enumerate(wrap):
+                    art.append(text(x + 72, y + 63 + j * 35, part, 36, 650, max_width=360))
+                art.append("</g>")
+                y += 112 + (extra if len(wrap) > 1 else 0)
     art.extend([
         line(60, 1202, 1020, 1202),
         text(60, 1256, "Sports, for everyone.", 32, 600, fill=secondary),

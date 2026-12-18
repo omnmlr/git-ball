@@ -1,0 +1,35 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="720" height="840" viewBox="0 0 720 840" role="img" aria-labelledby="title desc">
+<title id="title">Goal credited to Riverside Athletic Football Club: Riverside Athletic Football Club 1–0 Westborough United Sporting Club</title><desc id="desc">Goal credited to Riverside Athletic Football Club · Scorer unavailable
+Score after goal: Riverside Athletic Football Club 1–0 Westborough United Sporting Club
+City Cup · 08 Jan 2026 UTC
+Source: GitBall fictional replay · DEMO · SYNTHETIC · Not live
+Event: 2026-01-08T19:09:00.000000Z · Observed: 2026-01-08T19:09:15.000000Z · synthetic-fixture/2</desc>
+<g font-family="Manrope, Inter, system-ui, sans-serif">
+<rect x="0" y="0" width="720" height="840" rx="0" fill="#FFFFFF"/>
+<g transform="translate(42 20) scale(.67)"><path d="M68 18H32c-5 0-9 2-12 5L11 34c-2 3-3 6-3 9v5c0 12 8 19 20 19h24c11 0 18-7 18-18v-5H47" fill="none" stroke="#5820C0" stroke-width="9" stroke-linecap="round" stroke-linejoin="round"></path><circle cx="32" cy="44" r="5.5" fill="#5820C0"></circle><g stroke="#5820C0" stroke-width="5.5" stroke-linecap="round" stroke-linejoin="round" fill="none"><path d="M85 36v27m14-40v30q0 10 10 10m-16-27h18m13 27V24h17c13 0 16 18 2 18h-19m19 0c18 0 16 21-1 21h-18m66-27v27m0-21q-5-7-12-7c-14 0-16 28-1 28q7 0 13-7m12-33v40m12-40v40"></path><circle cx="85" cy="25" r="3" fill="#5820C0" stroke="none"></circle></g></g>
+<text x="676" y="63" fill="#5B536B" font-size="22" font-weight="700" text-anchor="end" letter-spacing="1.5">DEMO · SYNTHETIC</text>
+<path d="M44 89H676" stroke="#DED8EB"/>
+<path d="M44 122H676V467L607 536H44Z" fill="#F6F3FC"/>
+<path d="M600 122v414m-178 0a178 178 0 0 1 178-178m0-129h76m-76 94h76" fill="none" stroke="#DED8EB" stroke-width="1.4"/>
+<path d="M44 122h88" stroke="#5D35BC" stroke-width="5"/>
+<text x="70" y="171" fill="#5B536B" font-size="24" font-weight="700" text-anchor="start" letter-spacing="1">City Cup</text>
+<g font-family="Barlow Condensed, Arial Narrow, Arial, sans-serif">
+<text x="67" y="355" fill="#191622" font-size="176" font-weight="700" text-anchor="start">GOAL</text>
+<text x="70" y="416" fill="#191622" font-size="44" font-weight="700" text-anchor="start">Riverside Athletic</text>
+<text x="70" y="464" fill="#191622" font-size="44" font-weight="700" text-anchor="start">Football Club</text>
+</g>
+<text x="70" y="503" fill="#5B536B" font-size="24" font-weight="400" text-anchor="start">Scorer unavailable</text>
+<path d="M44 561H676" stroke="#DED8EB"/>
+<text x="360" y="603" fill="#5B536B" font-size="25" font-weight="700" text-anchor="middle" letter-spacing="1.4">SCORE AFTER GOAL</text>
+<g font-family="Barlow Condensed, Arial Narrow, Arial, sans-serif" font-variant-numeric="tabular-nums">
+<text x="360" y="671" fill="#191622" font-size="87" font-weight="700" text-anchor="middle">1 – 0</text>
+</g>
+<text x="202" y="704" fill="#191622" font-size="26" font-weight="700" text-anchor="middle">Riverside Athletic</text>
+<text x="202" y="732" fill="#191622" font-size="26" font-weight="700" text-anchor="middle">Football Club</text>
+<text x="518" y="704" fill="#191622" font-size="24" font-weight="700" text-anchor="middle">Westborough United</text>
+<text x="518" y="732" fill="#191622" font-size="24" font-weight="700" text-anchor="middle">Sporting Club</text>
+<path d="M44 752H676" stroke="#DED8EB"/>
+<text x="44" y="785" fill="#5B536B" font-size="24" font-weight="700" text-anchor="start">Source: GitBall fictional replay</text>
+<text x="44" y="819" fill="#5B536B" font-size="23" font-weight="400" text-anchor="start">08 Jan 2026 · UTC</text>
+<text x="676" y="819" fill="#5D35BC" font-size="23" font-weight="700" text-anchor="end">Not live</text>
+</g></svg>

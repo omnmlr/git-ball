@@ -25,7 +25,11 @@ ALIASES = {'man utd':'manchester united', 'man united':'manchester united',
            'wolves':'wolverhampton wanderers'}
 WORD = re.compile(r"[a-z0-9]+")
 LIVE_QUERY = re.compile(r"\b(?:live|now|currently)\b")
-LIVE_LEADER = re.compile(r"(?:abeg )?who (?:dey win|is winning|s winning|(?:is |s )?ahead)(?: please)?")
+LIVE_LEADER = re.compile(r"^(?:abeg )?who (?:dey win|is winning|s winning|(?:is |s )?ahead)\b")
+NONLIVE_LEADER = re.compile(
+    r"\b(?:yesterday|tomorrow|last|previous|final|finished|ended|completed|"
+    r"full time|after the (?:game|match)|\d{4} \d{2} \d{2})\b"
+)
 NEXT_TEAM = re.compile(
     r"(?:when (?:is|are) (.+?) (?:playing(?: next)?|next playing)|"
     r"when (.+?) dey play(?: next)?|when (?:does|do) (.+?) play next)(?: please)?"
@@ -36,7 +40,7 @@ def reply(query, matches, now, viewer_zone, source_label):
     q = ' '.join(WORD.findall(query.casefold()))
     if re.search(r'\bwhere .*?watch\b|\b(?:goalscorer|goalscorers|lineups?|injuries|odds|standings|compare|scored|score first|assists?|red cards?|yellow cards?)\b', q):
         return 'That statistic or broadcast lookup is not supported by this snapshot.'
-    if LIVE_QUERY.search(q) or LIVE_LEADER.fullmatch(q):
+    if LIVE_QUERY.search(q) or (LIVE_LEADER.match(q) and not NONLIVE_LEADER.search(q)):
         return 'Live scores are unavailable: no live feed is configured.'
     target = now.astimezone(viewer_zone).date()
     if 'yesterday' in q:

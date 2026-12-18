@@ -182,6 +182,9 @@ class Snapshot:
             items.append(dict(date=day.isoformat(), kickoff=kickoff.isoformat() if kickoff else None,
                               home=home, away=away, score=score, status=state,
                               date_basis="viewer_timezone" if kickoff else "source_date"))
+        if name == "find_results":
+            data["requested_filter"] = {"date_from": first.isoformat(), "date_to": last.isoformat(),
+                                        "team": args.get("team")}
         data.update(total=len(items), offset=offset, limit=limit,
                     next_offset=offset + limit if offset + limit < len(items) else None,
                     items=items[offset:offset + limit])

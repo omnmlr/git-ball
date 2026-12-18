@@ -31,6 +31,9 @@ try {
   const args=standings ? {through:'2025-08-17',limit:1} : {date_from:'2025-08-16',date_to:'2025-08-17',limit:1};
   const initial=await client.callTool({name,arguments:args});
   assert.deepEqual(JSON.parse(initial.content[0].text),initial.structuredContent);
+  const nextArgs=standings ? {through:'2025-08-31',limit:1}
+    : {date_from:'2025-08-16',date_to:'2025-08-17',team:'Arsenal',limit:1};
+  const nextResult=await client.callTool({name,arguments:nextArgs});
   const offsets=[];
   let config;
   const quote=x=>JSON.stringify(x).replaceAll('<','\\u003c');
@@ -42,7 +45,7 @@ try {
     scope:q('scope').innerText,status:q('status').innerText,
     source:q('source').innerText,hidden:q('matches').hidden,controlsHidden:q('controls').hidden,
   });
-  let first,second,back,finished=false;
+  let first,second,back,waiting,afterStale,finished=false;
   const watch=new MutationObserver(()=>{
     if(finished)return;
     const s=q('status').textContent;
@@ -53,12 +56,20 @@ try {
     }else if(second&&!back&&s==='1–1 of ${count}'){
       back=state();
       parent.postMessage({nextQueryPlease:true},'*');
-    }else if(back&&s==='Loading results…'){
+    }else if(back&&!waiting&&s==='Loading results…'){
+      waiting=state();
+      parent.postMessage({injectOldResult:true},'*');
+    }else if(afterStale&&s!=='Loading results…'){
       finished=true;watch.disconnect();
-      parent.postMessage({report:[first,second,back,state()]},'*');
+      parent.postMessage({report:[first,second,back,waiting,afterStale,state()]},'*');
     }
   });
   watch.observe(q('status'),{childList:true});
+  addEventListener('message', e=>{
+    if(e.source!==parent||e.data?.inspectAfterStale!==true)return;
+    afterStale=state();
+    parent.postMessage({staleInspected:true},'*');
+  });
   </script>`;
   host=createServer(async(req,res)=>{
     if(req.method==='GET'&&req.url==='/'){
@@ -79,7 +90,12 @@ addEventListener('message',async e=>{
     const r=await fetch('/page',{method:'POST',body:JSON.stringify(v.params)}).then(r=>r.json());
     send({id:v.id,result:r});
   }
-  if(v?.nextQueryPlease===true)send({method:'ui/notifications/tool-input',params:{arguments:${quote(standings ? {through:'2025-08-16'} : {date_from:'2025-09-01',date_to:'2025-09-01'})}}});
+  if(v?.nextQueryPlease===true)send({method:'ui/notifications/tool-input',params:{arguments:${quote(nextArgs)}}});
+  if(v?.injectOldResult===true){
+    send({method:'ui/notifications/tool-result',params:${quote(initial)}});
+    send({inspectAfterStale:true});
+  }
+  if(v?.staleInspected===true)send({method:'ui/notifications/tool-result',params:${quote(nextResult)}});
   if(Array.isArray(v?.report))document.body.dataset.report=JSON.stringify(v.report);
 });
 frame.srcdoc=${quote(resource.text.replace('</body>',probe+'</body>'))};
@@ -115,7 +131,7 @@ document.body.append(frame);
     });
     const attr=output.match(/data-report="([^"]+)"/)?.[1];
     assert.ok(attr,'Iframe did not report both pagination actions.');
-    const [first,second,back,waiting]=JSON.parse(attr.replaceAll('&quot;','"').replaceAll('&amp;','&'));
+    const [first,second,back,waiting,afterStale,latest]=JSON.parse(attr.replaceAll('&quot;','"').replaceAll('&amp;','&'));
     for(const s of [first,second,back]){
       assert.equal(s.width,width);assert.ok(s.scroll<=width);assert.equal(s.theme,theme);
       assert.equal(s.scope,'Demo data · Not live');
@@ -135,6 +151,13 @@ document.body.append(frame);
     assert.equal(waiting.hidden,true);
     assert.equal(waiting.controlsHidden,true);
     assert.equal(waiting.status,'Loading results…');
+    assert.deepEqual(afterStale,waiting);
+    assert.match(latest.rows,/Arsenal/);
+    if(standings){
+      assert.match(latest.facts,/Through 2025-08-18/);
+    } else {
+      assert.match(latest.facts,/Arsenal/);
+    }
     assert.deepEqual(offsets.slice(start),[1,0]);
     console.log(`GitBall ${name} card: ${width}px ${theme}, next + previous with real MCP tool calls`);
   }

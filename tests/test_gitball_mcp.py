@@ -57,6 +57,8 @@ class TestGitBallMcp(unittest.TestCase):
         self.assertIsNone(data["observed_at"])
         self.assertEqual(data["items"][0]["score"], [0, 0])
         self.assertEqual(data["next_offset"], 1)
+        self.assertEqual(data["requested_filter"],
+                         {"date_from": "2025-08-16", "date_to": "2025-08-17", "team": None})
         self.assertEqual(values[3]["result"]["structuredContent"]["items"][0]["score"], [0, 1])
 
     def test_read_only_mcp_app_resource_and_text_fallback(self):

@@ -52,6 +52,24 @@ disabled, and a duplicate rejection. WhatsApp and Telegram use fake events;
 Discord's tests use synthetic signatures and a local loopback check. No
 platform account, real message, or public listener is involved.
 
+For the adapter you plan to qualify, use its own private non-demo gateway
+configuration (`"synthetic_demo": false`) and separate quota database. The
+[WhatsApp](../adapters/whatsapp/README.md), [Telegram](../adapters/telegram/README.md#authorized-pilot)
+and [Discord](../adapters/discord/README.md#operator-only-local-http-ingress)
+guides specify the files and permissions. From the repository root:
+
+```sh
+node adapters/whatsapp/run.mjs --preflight --config /absolute/private/wa-gateway.json \
+  --session /absolute/private/wa-session --allow-chat YOUR_TEST_CHAT_JID
+python3 telegram_bot.py --preflight --gateway-config /absolute/private/tg-gateway.json \
+  --allow-chat YOUR_APPROVED_NUMERIC_CHAT_ID
+node adapters/discord/private-ingress.mjs --preflight /absolute/private/discord.json
+```
+
+Replace placeholders privately. WhatsApp and Telegram need their local quota
+key even at preflight; Discord's preflight does not. None needs a platform
+token, pairing, a public listener, or a real message.
+
 **Stop here unless the owner explicitly authorizes the specific platform and
 the exact consenting test destinations.** For a permitted first real check,
 use an authorized archived snapshot with an independently known answer. Send

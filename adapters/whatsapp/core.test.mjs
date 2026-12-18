@@ -23,6 +23,54 @@ test('routes direct messages and requires actual group addressing',()=>{
   assert.equal(route({...dm,messageTimestamp:500},options),undefined);
 });
 
+test('uses only authenticated bot mention metadata when cleaning addresses',()=>{
+  const wrap=(text, contextInfo)=>({...groupMessage(contextInfo),
+    message:{extendedTextMessage:{text,contextInfo}}});
+  const addressed={mentionedJid:[bot]};
+  assert.equal(route(wrap('@10, /help',addressed),options).payload.text,'/help');
+  assert.equal(route(wrap('@10:/help',addressed),options).payload.text,'/help');
+  assert.equal(route(wrap('When Chelsea dey play? @10.',addressed),options).payload.text,'When Chelsea dey play?');
+  assert.equal(route(wrap('@10,',addressed),options),undefined);
+  assert.equal(route(wrap('@10, /help',{}),options),undefined);
+  assert.equal(route(wrap('@99, /help @10',addressed),options).payload.text,'@99, /help');
+  assert.equal(route(wrap('@100, /help',addressed),options).payload.text,'@100, /help');
+  assert.equal(route(wrap('@0011, /help',{mentionedJid:['0011:2@s.whatsapp.net']}),
+    {...options,you:new Set([bot,'0011@s.whatsapp.net']),normalize:x=>x.replace(':2@','@')}).payload.text,'/help');
+});
+
+test('punctuated and trailing WhatsApp addresses reach the same Python fixture route', {
+  skip:process.platform === 'win32',
+}, async () => {
+  const state=mkdtempSync(join(realpathSync(tmpdir()),'gitball-wa-address-'));
+  const config=join(state,'gateway.json'), data=join(state,'archive.json');
+  const script=fileURLToPath(new URL('../../gitball_gateway.py',import.meta.url));
+  const cwd=fileURLToPath(new URL('../../',import.meta.url));
+  const now=Math.floor(Date.now()/1000);
+  const day=new Date((now+2*86400)*1000).toISOString().slice(0,10);
+  const wrap=(text, contextInfo)=>({...groupMessage(contextInfo),messageTimestamp:now-3,
+    message:{extendedTextMessage:{text,contextInfo}}});
+  try {
+    writeFileSync(data,JSON.stringify({matches:[{date:day,time:'19:00',team1:'Chelsea FC',team2:'Everton FC'}]}),{mode:0o600});
+    writeFileSync(config,JSON.stringify({data,synthetic_demo:true,quota_db:join(state,'quota.sqlite3'),
+      source:'Fictional fixture',source_zone:'UTC',timezone:'Africa/Lagos',
+      repo_url:'https://github.com/omnmlr/git-ball'}),{mode:0o600});
+    const ask=async (text,contextInfo={mentionedJid:[bot]})=>{
+      const message=route(wrap(text,contextInfo),{...options,now});
+      if (!message) return '';
+      return runGateway({script,config,payload:message.payload,cwd});
+    };
+    assert.equal(await ask('@10, When is Chelsea playing?',{}),'');
+    assert.match(await ask('@10, /help'),/Sports, for everyone/);
+    const english=await ask('@10, When is Chelsea playing?');
+    const pidgin=await ask('When Chelsea dey play? @10');
+    assert.equal(english,pidgin);
+    assert.match(pidgin,new RegExp(day+' 20:00 WAT · Chelsea FC vs Everton FC'));
+    assert.match(pidgin,/Source: Fictional fixture \(snapshot, not live\)/);
+  } finally {
+    rmSync(state,{recursive:true,force:true});
+  }
+});
+
 test('only quotes known outbound IDs in that exact group',()=>{
   const use={...options,sent:new Map([[group+':known','Source excerpt']])};
   assert.equal(route(groupMessage({stanzaId:'known'}),use).payload.quoted,'Source excerpt');

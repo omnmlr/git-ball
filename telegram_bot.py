@@ -1,9 +1,12 @@
 """Explicit opt-in private Telegram pilot; no webhook or saved messages."""
 import argparse
+from contextlib import closing
+import hashlib
 import json
 import os
 import re
 import sqlite3
+import stat
 import time
 from dataclasses import dataclass
 from datetime import datetime, timezone
@@ -16,6 +19,78 @@ from gitball import load_matches, reply
 
 class APIError(Exception):
     pass
+
+
+MESSAGE_MAX_AGE = 120
+
+
+class ReplyJournal:
+    """Local at-most-once *attempts* for fresh updates, not a delivery receipt."""
+
+    def __init__(self, path, bot_id):
+        folder = path.parent.lstat()
+        if (not path.is_absolute() or not stat.S_ISDIR(folder.st_mode)
+                or folder.st_uid != os.geteuid() or stat.S_IMODE(folder.st_mode) != 0o700
+                or type(bot_id) is not int or bot_id <= 0):
+            raise ValueError('Use an owned private reply-journal directory.')
+        self.path = path
+        self.scope = self.digest(f'gitball-telegram-reply-v1:{bot_id}')
+        try:
+            fd = os.open(path, os.O_CREAT | os.O_EXCL | os.O_WRONLY, 0o600)
+        except FileExistsError:
+            fd = None
+        if fd is not None:
+            os.close(fd)
+            with closing(self.connect()) as db, db:
+                db.execute('BEGIN IMMEDIATE')
+                db.execute('CREATE TABLE scope (digest TEXT NOT NULL, latest INTEGER NOT NULL)')
+                db.execute('INSERT INTO scope VALUES (?, 0)', (self.scope,))
+                db.execute('CREATE TABLE claims (digest TEXT PRIMARY KEY, expiry INTEGER NOT NULL)')
+        with closing(self.connect()) as db:
+            self.latest(db)
+            if db.execute('PRAGMA quick_check').fetchall() != [('ok',)]:
+                raise ValueError('Invalid reply journal.')
+            if db.execute('SELECT COUNT(*) FROM claims').fetchone()[0] > 4096:
+                raise ValueError('Reply journal capacity exceeded.')
+
+    @staticmethod
+    def digest(value):
+        return hashlib.sha256(value.encode('ascii')).hexdigest()
+
+    def connect(self):
+        info = self.path.lstat()
+        if (not stat.S_ISREG(info.st_mode) or info.st_uid != os.geteuid()
+                or stat.S_IMODE(info.st_mode) != 0o600 or info.st_nlink != 1):
+            raise ValueError('Use an owned private reply journal.')
+        db = sqlite3.connect(self.path.as_uri() + '?mode=rw', uri=True, timeout=1)
+        try:
+            db.execute('PRAGMA synchronous=FULL')
+        except sqlite3.Error:
+            db.close()
+            raise
+        return db
+
+    def latest(self, db):
+        records = db.execute('SELECT digest, latest FROM scope LIMIT 2').fetchall()
+        if (len(records) != 1 or records[0][0] != self.scope
+                or type(records[0][1]) is not int or records[0][1] < 0):
+            raise ValueError('Reply journal does not match this bot.')
+        return records[0][1]
+
+    def claim(self, update_id, now):
+        fingerprint = self.digest(f'{self.scope}:{update_id}')
+        with closing(self.connect()) as db, db:
+            db.execute('BEGIN IMMEDIATE')
+            if now < self.latest(db):
+                raise ValueError('Reply journal clock moved backwards.')
+            db.execute('UPDATE scope SET latest = ?', (now,))
+            db.execute('DELETE FROM claims WHERE expiry < ?', (now,))
+            if db.execute('SELECT 1 FROM claims WHERE digest = ?', (fingerprint,)).fetchone():
+                return False
+            if db.execute('SELECT COUNT(*) FROM claims').fetchone()[0] >= 4096:
+                raise ValueError('Reply journal capacity exceeded.')
+            db.execute('INSERT INTO claims VALUES (?, ?)', (fingerprint, now + MESSAGE_MAX_AGE))
+            return True
 
 
 class NoRedirect(HTTPRedirectHandler):
@@ -73,7 +148,7 @@ def read_route(update, bot, allowed, now_epoch):
             kind not in ('private', 'group', 'supergroup') or
             type(actor_id) is not int or not 0 < actor_id < 2**52 or
             type(chat_id) is not int or chat_id not in allowed or
-            type(stamp) is not int or not 0 <= now_epoch - stamp <= 120 or
+            type(stamp) is not int or not 0 <= now_epoch - stamp <= MESSAGE_MAX_AGE or
             not isinstance(text, str) or not 0 < len(text) <= 1000 or not text.strip() or
             any(0xD800 <= ord(ch) <= 0xDFFF for ch in text)):
         return None
@@ -101,7 +176,7 @@ def route(update, bot, allowed, now_epoch):
     return (target.chat_id, target.thread, target.prompt) if target else None
 
 
-def poll_once(api, offset, bot, allowed, answer, epoch=time.time, *, gateway_answer=None):
+def poll_once(api, offset, bot, allowed, answer, epoch=time.time, *, gateway_answer=None, reply_journal=None):
     updates = api('getUpdates', {'offset': offset, 'timeout': 20, 'allowed_updates': ['message']})
     send_failures = 0
     if not isinstance(updates, list):
@@ -115,6 +190,8 @@ def poll_once(api, offset, bot, allowed, answer, epoch=time.time, *, gateway_ans
         now = epoch()
         target = read_route(update, bot, allowed, int(now))
         if target is None:
+            continue
+        if reply_journal is not None and not reply_journal.claim(update['update_id'], int(now)):
             continue
         if gateway_answer is None:
             text = answer(target.prompt)
@@ -181,6 +258,9 @@ def main():
     parser.add_argument('--source', default='local fixture file')
     parser.add_argument('--source-zone', default='Europe/London')
     parser.add_argument('--timezone', default='Africa/Lagos')
+    parser.add_argument('--reply-journal', type=Path,
+                        help='Opt in to a private absolute SQLite path for restart duplicate suppression. '
+                             'A crash before send can miss a reply; no ambiguous sends are retried.')
     args = parser.parse_args()
     os.umask(0o077)
     gateway_answer = None
@@ -202,10 +282,13 @@ def main():
         bot = api('getMe', {})
         if not bot.get('id') or not bot.get('username'):
             raise APIError('Telegram did not return a bot identity.')
+        journal = ReplyJournal(args.reply_journal, bot['id']) if args.reply_journal is not None else None
+        # Never seed Telegram's server-side acknowledgement from an old local ID.
         offset = 0
         while True:
             try:
-                offset, failures = poll_once(api, offset, bot, set(args.allow_chat), None, gateway_answer=gateway_answer)
+                offset, failures = poll_once(api, offset, bot, set(args.allow_chat), None,
+                                             gateway_answer=gateway_answer, reply_journal=journal)
                 if failures:
                     print('A response could not be confirmed.', flush=True)
             except APIError:
@@ -213,6 +296,8 @@ def main():
                 time.sleep(10)
     except APIError as exc:
         parser.exit(1, str(exc) + '\n')
+    except (OSError, ValueError, sqlite3.Error):
+        parser.exit(1, 'Local Telegram state unavailable; no further messages will be sent.\\n')
     except KeyboardInterrupt:
         return
 

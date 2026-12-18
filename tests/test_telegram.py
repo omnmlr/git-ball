@@ -9,7 +9,7 @@ from pathlib import Path
 from datetime import datetime, timezone
 from unittest.mock import patch
 
-from telegram_bot import APIError, gateway_from_config, poll_once, route, snapshot_from_path
+from telegram_bot import APIError, ReplyJournal, gateway_from_config, poll_once, route, snapshot_from_path
 
 
 BOT = {'id': 7, 'username': 'GitBallDemoBot'}
@@ -50,6 +50,58 @@ class TelegramTests(unittest.TestCase):
                 return [update(4, '/gitball@GitBallDemoBot')]
             raise APIError('failure')
         self.assertEqual(poll_once(fake, 0, BOT, {-42}, lambda s: s, lambda: 1000), (5, 1))
+
+    def test_opt_in_restart_journal_prevents_repeat_and_allows_expired_id_reuse(self):
+        calls = []
+        at = 1000
+
+        def fake(method, params):
+            calls.append((method, params))
+            if method == 'getUpdates':
+                return [update(9, '/gitball@GitBallDemoBot fixtures', kind='supergroup',
+                               stamp=at - 1, message_thread_id=10)]
+            return {}
+
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / 'private-replies.sqlite'
+            def fresh_poll(answer):
+                journal = ReplyJournal(path, BOT['id'])
+                return poll_once(fake, 0, BOT, {-42}, answer, lambda: at, reply_journal=journal)
+            self.assertEqual(fresh_poll(lambda _: 'first fixture reply'), (10, 0))
+            self.assertEqual(fresh_poll(lambda _: self.fail('replayed handler')), (10, 0))
+            at += 7 * 24 * 3600
+            self.assertEqual(fresh_poll(lambda _: 'different fresh fixture reply'), (10, 0))
+            gets = [params for method, params in calls if method == 'getUpdates']
+            self.assertEqual([p['offset'] for p in gets], [0, 0, 0])
+            sends = [params for method, params in calls if method == 'sendMessage']
+            self.assertEqual([p['text'] for p in sends],
+                             ['first fixture reply', 'different fresh fixture reply'])
+            self.assertTrue(all(p['message_thread_id'] == 10 for p in sends))
+            self.assertNotIn(b'first fixture reply', path.read_bytes())
+            self.assertNotIn(b'GitBallDemoBot', path.read_bytes())
+            with self.assertRaises(ValueError):
+                ReplyJournal(path, BOT['id'] + 1)
+
+    def test_claim_before_send_can_intentionally_miss_reply_after_crash(self):
+        calls = []
+        def fake(method, params):
+            calls.append(method)
+            return [update(9, '/gitball@GitBallDemoBot')]
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / 'private-replies.sqlite'
+            def crash(_):
+                raise RuntimeError('synthetic interrupted response')
+            with self.assertRaises(RuntimeError):
+                poll_once(fake, 0, BOT, {-42}, crash, lambda: 1000,
+                          reply_journal=ReplyJournal(path, BOT['id']))
+            self.assertEqual(poll_once(fake, 0, BOT, {-42}, lambda _: self.fail('not retried'),
+                                       lambda: 1000, reply_journal=ReplyJournal(path, BOT['id'])), (10, 0))
+            self.assertEqual(calls, ['getUpdates', 'getUpdates'])
+            with self.assertRaises(ValueError):
+                ReplyJournal(path, BOT['id']).claim(10, 999)
+            path.write_bytes(b'invalid sqlite')
+            with self.assertRaises(sqlite3.Error):
+                ReplyJournal(path, BOT['id'])
 
     def test_bad_and_unsupported_topics_never_reply_to_whole_chat(self):
         prompt = '/gitball@GitBallDemoBot today'

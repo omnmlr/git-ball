@@ -1,0 +1,76 @@
+{
+  "fixture": {
+    "provider": "synthetic-demo",
+    "match_id": "demo-match-a",
+    "home": "Harbour City",
+    "away": "Northbridge",
+    "competition": "City Cup"
+  },
+  "source": "GitBall fictional replay",
+  "data_mode": "synthetic",
+  "target_sequence": 4,
+  "events": [
+    {
+      "provider": "synthetic-demo",
+      "match_id": "demo-match-a",
+      "source_ref": "synthetic-fixture/1",
+      "sequence": 1,
+      "kind": "kickoff",
+      "event_time": "2026-01-08T19:00:00Z",
+      "observed_at": "2026-01-08T19:00:10Z",
+      "score": [
+        0,
+        0
+      ]
+    },
+    {
+      "provider": "synthetic-demo",
+      "match_id": "demo-match-a",
+      "source_ref": "synthetic-fixture/b/2",
+      "sequence": 2,
+      "kind": "halftime",
+      "event_time": "2026-01-08T19:47:00Z",
+      "observed_at": "2026-01-08T19:47:15Z",
+      "score": [
+        0,
+        0
+      ]
+    },
+    {
+      "provider": "synthetic-demo",
+      "match_id": "demo-match-a",
+      "source_ref": "synthetic-fixture/b/3",
+      "sequence": 3,
+      "kind": "second_half_kickoff",
+      "event_time": "2026-01-08T20:04:00Z",
+      "observed_at": "2026-01-08T20:04:12Z",
+      "score": [
+        0,
+        0
+      ]
+    },
+    {
+      "provider": "synthetic-demo",
+      "match_id": "demo-match-a",
+      "source_ref": "synthetic-fixture/b/4",
+      "sequence": 4,
+      "kind": "goal",
+      "event_time": "2026-01-08T20:57:00Z",
+      "observed_at": "2026-01-08T20:57:08Z",
+      "score": [
+        0,
+        1
+      ],
+      "side": "away"
+    }
+  ],
+  "details": {
+    "provider": "synthetic-demo",
+    "match_id": "demo-match-a",
+    "sequence": 4,
+    "source_ref": "synthetic-fixture/b/4",
+    "scorer": "Adaeze M. Chukwudumebi-Okafor",
+    "minute": "90+8",
+    "source": "GitBall fictional scorer note"
+  }
+}

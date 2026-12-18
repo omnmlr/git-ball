@@ -141,28 +141,40 @@ def render(data, theme):
         return f'<path d="M{x} {y}H{x2}" stroke="{color}" stroke-width="{width}"/>' if y == y2 else f'<path d="M{x} {y}L{x2} {y2}" stroke="{color}" stroke-width="{width}"/>'
 
     title = data["team"] + " starting XI"
+    field = bool(data["formation"])
+    defs = []
+    if theme == "dark":
+        # Same three-stop near-black violet ground as the accepted scorecard.
+        defs.append('<linearGradient id="lineup-night" x1="0%" y1="8%" x2="100%" y2="98%">'
+                    '<stop offset="0" stop-color="#100D19"/><stop offset=".53" stop-color="#161022"/>'
+                    '<stop offset="1" stop-color="#221337"/></linearGradient>')
+        canvas = "url(#lineup-night)"
+    if field:
+        defs.append('<clipPath id="formation-boundary"><rect x="90" y="376" width="900" height="778"/></clipPath>')
     art = [
         '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1080 1350" width="1080" height="1350" role="img" aria-labelledby="title desc">',
         f'<title id="title">{escape(title)}</title><desc id="desc">{escape(_plain(data))}</desc>',
+        *(["<defs>" + "".join(defs) + "</defs>"] if defs else []),
         f'<rect width="1080" height="1350" fill="{canvas}"/>',
-        f'<path d="M0 0H1080V12H0Z" fill="{accent}"/>',
-        '<g transform="scale(1.5)">' + _brand(theme) + "</g>",
-        text(1022, 77, short(data["competition"], 28), 33, 600, fill=secondary, align="end", max_width=555),
-        text(55, 185, "Starting XI", 113, 750, family="Barlow Condensed, DejaVu Sans, sans-serif"),
-        text(59, 244, short(data["team"], 33), 51, 750, max_width=960),
-        text(60, 292, "vs " + short(data["opponent"], 37), 35, 550, fill=secondary, max_width=730),
-        line(60, 324, 1020, 324),
+        '<g transform="translate(12 24) scale(1.12)">' + _brand(theme) + "</g>",
+        text(1020, 80, short(data["competition"].upper(), 30), 30, 600, fill=secondary, align="end", max_width=560),
+        line(60, 112, 1020, 112, width=2),
+        text(55, 221, "Starting XI", 105, 750, family="Barlow Condensed, DejaVu Sans, sans-serif"),
+        text(59, 276, short(data["team"], 33), 49, 750, max_width=960),
+        text(60, 324, "vs " + short(data["opponent"], 37), 35, 550, fill=secondary, max_width=730),
     ]
     if data["sample"]:
-        # Mark fictional content near the masthead so a cropped graphic remains identifiable.
-        art.append(f'<rect x="322" y="46" width="103" height="42" rx="3" fill="{surface}" stroke="{rule}"/>')
-        art.append(text(374, 76, "Demo", 29, 700, fill=accent, align="middle"))
+        # Plain qualifier stays visible when the fixture is cropped above its footer.
+        art.append(text(270, 80, "DEMO", 25, 700, fill=secondary))
     if data["formation"]:
         art.extend([
-            text(1020, 288, data["formation"], 49, 750, fill=accent, align="end",
+            text(1020, 320, data["formation"], 49, 750, fill=accent, align="end",
                  family="Barlow Condensed, DejaVu Sans, sans-serif"),
-            f'<rect x="60" y="350" width="960" height="830" rx="14" fill="{surface}"/>',
-            f'<g fill="none" stroke="{rule}" stroke-opacity=".55" stroke-width="3" aria-hidden="true">'
+            f'<rect x="90" y="376" width="900" height="778" fill="{surface}" fill-opacity="{".20" if theme == "dark" else ".65"}"/>',
+            # Echo the reference's direction at low contrast, in one schematic only.
+            f'<path d="{" ".join(f"M{x} 376l-270 778" for x in range(400, 1270, 86))}" '
+            f'clip-path="url(#formation-boundary)" fill="none" stroke="{accent}" stroke-opacity=".075" stroke-width="2" aria-hidden="true"/>',
+            f'<g fill="none" stroke="{rule}" stroke-opacity=".83" stroke-width="3" aria-hidden="true">'
             '<rect x="90" y="376" width="900" height="778" rx="2"/>'
             '<path d="M90 765H990M342 376V480H738V376M435 376V420H645V376'
             'M342 1154V1050H738V1154M435 1154V1110H645V1154"/>'
@@ -192,7 +204,6 @@ def render(data, theme):
             extra = min(38, 100 // max(1, sum(len(wrap) > 1 for _, wrap in prepared[:-1])))
             x, y = 62 + column * 510, 440
             for player, wrap in prepared:
-                art.append(line(x, y, x + 440, y))
                 art.append(f'<g><title>{escape(str(player["number"]) + " " + player["name"])}</title>')
                 art.append(text(x, y + 64, str(player["number"]), 52, 700, fill=accent,
                                 family="Barlow Condensed, DejaVu Sans, sans-serif"))

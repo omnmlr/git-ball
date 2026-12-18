@@ -117,6 +117,8 @@ def reply(query, matches, now, viewer_zone, source_label, *, source_zone=timezon
         return 'The requested team is not recognized in this snapshot.'
     if not matched and not re.search(r'\b(who|fixture|fixtures|matches|games|results|scores|schedule)\b', q):
         return 'Try “Who dey play today?” or “What was the Arsenal result yesterday?”'
+    # Date-only rows stay on the source calendar, not the viewer's clock.
+    source_today = now.astimezone(source_zone).date()
     results_only = bool(re.search(r'\bresults?\b', q))
     outcomes = []
     missing = 0
@@ -125,7 +127,7 @@ def reply(query, matches, now, viewer_zone, source_label, *, source_zone=timezon
             continue
         if score is None and results_only:
             continue
-        if score is not None and (kickoff > now if kickoff else day > now.astimezone(viewer_zone).date()):
+        if score is not None and (kickoff > now if kickoff else day > source_today):
             continue
         if tonight and (kickoff is None or score is not None or
                         kickoff.astimezone(viewer_zone).hour < 18 or kickoff < now):

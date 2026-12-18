@@ -72,10 +72,14 @@ host does not render the card. The card makes no direct network requests;
 only the originating MCP host can retrieve the next page.
 
 An optional local browser rehearsal uses the official MCP JavaScript SDK
-(verified with 1.32.2), Node.js 22+ and a headless Chromium executable. It starts
+(verified with 1.32.2), Node.js 22+ and a headless Chromium executable with its normal browser
+sandbox available. It starts
 a local-only test host, embeds the card in a sandboxed iframe and exercises real
 SDK tool calls with the **synthetic** example. Set both environment variables
-to installed tool paths and run from the repository root:
+to installed tool paths and run from the repository root. A sandboxed blank-page
+preflight must pass before the SDK or local host starts. If your runner cannot
+start Chromium this way, use a supported host rather than disabling Chromium's
+sandbox:
 
 ```sh
 export GITBALL_TEST_MCP_SDK=/path/to/node_modules/@modelcontextprotocol/sdk

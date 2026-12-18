@@ -16,19 +16,19 @@ Formation: 4-3-3 · Schematic, not tracked positions
 11  Halima Ogbuehi-Nwankwo
 Demo data: Fictional teams and players
 Formation source: Fictional formation and player rows</desc>
-<rect width="1080" height="1350" fill="#111017"/>
-<path d="M0 0H1080V12H0Z" fill="#C5A9FF"/>
-<g transform="scale(1.5)"><g transform="translate(42 20) scale(.67)"><path d="M68 18H32c-5 0-9 2-12 5L11 34c-2 3-3 6-3 9v5c0 12 8 19 20 19h24c11 0 18-7 18-18v-5H47" fill="none" stroke="#EEE6FF" stroke-width="9" stroke-linecap="round" stroke-linejoin="round"></path><circle cx="32" cy="44" r="5.5" fill="#EEE6FF"></circle><g stroke="#EEE6FF" stroke-width="5.5" stroke-linecap="round" stroke-linejoin="round" fill="none"><path d="M85 36v27m14-40v30q0 10 10 10m-16-27h18m13 27V24h17c13 0 16 18 2 18h-19m19 0c18 0 16 21-1 21h-18m66-27v27m0-21q-5-7-12-7c-14 0-16 28-1 28q7 0 13-7m12-33v40m12-40v40"></path><circle cx="85" cy="25" r="3" fill="#EEE6FF" stroke="none"></circle></g></g></g>
-<text x="1022" y="77" fill="#C4BACF" text-anchor="end" font-family="Inter, DejaVu Sans, sans-serif" font-weight="600" font-size="33">Demo Cup</text>
-<text x="55" y="185" fill="#F7F5FF" text-anchor="start" font-family="Barlow Condensed, DejaVu Sans, sans-serif" font-weight="750" font-size="113">Starting XI</text>
-<text x="59" y="244" fill="#F7F5FF" text-anchor="start" font-family="Inter, DejaVu Sans, sans-serif" font-weight="750" font-size="51">Eko Harbour XI</text>
-<text x="60" y="292" fill="#C4BACF" text-anchor="start" font-family="Inter, DejaVu Sans, sans-serif" font-weight="550" font-size="35">vs Kano Foundry XI</text>
-<path d="M60 324H1020" stroke="#3E3650" stroke-width="2"/>
-<rect x="322" y="46" width="103" height="42" rx="3" fill="#1B1726" stroke="#3E3650"/>
-<text x="374" y="76" fill="#C5A9FF" text-anchor="middle" font-family="Inter, DejaVu Sans, sans-serif" font-weight="700" font-size="29">Demo</text>
-<text x="1020" y="288" fill="#C5A9FF" text-anchor="end" font-family="Barlow Condensed, DejaVu Sans, sans-serif" font-weight="750" font-size="49">4-3-3</text>
-<rect x="60" y="350" width="960" height="830" rx="14" fill="#1B1726"/>
-<g fill="none" stroke="#3E3650" stroke-opacity=".55" stroke-width="3" aria-hidden="true"><rect x="90" y="376" width="900" height="778" rx="2"/><path d="M90 765H990M342 376V480H738V376M435 376V420H645V376M342 1154V1050H738V1154M435 1154V1110H645V1154"/><circle cx="540" cy="765" r="97"/></g>
+<defs><linearGradient id="lineup-night" x1="0%" y1="8%" x2="100%" y2="98%"><stop offset="0" stop-color="#100D19"/><stop offset=".53" stop-color="#161022"/><stop offset="1" stop-color="#221337"/></linearGradient><clipPath id="formation-boundary"><rect x="90" y="376" width="900" height="778"/></clipPath></defs>
+<rect width="1080" height="1350" fill="url(#lineup-night)"/>
+<g transform="translate(12 24) scale(1.12)"><g transform="translate(42 20) scale(.67)"><path d="M68 18H32c-5 0-9 2-12 5L11 34c-2 3-3 6-3 9v5c0 12 8 19 20 19h24c11 0 18-7 18-18v-5H47" fill="none" stroke="#EEE6FF" stroke-width="9" stroke-linecap="round" stroke-linejoin="round"></path><circle cx="32" cy="44" r="5.5" fill="#EEE6FF"></circle><g stroke="#EEE6FF" stroke-width="5.5" stroke-linecap="round" stroke-linejoin="round" fill="none"><path d="M85 36v27m14-40v30q0 10 10 10m-16-27h18m13 27V24h17c13 0 16 18 2 18h-19m19 0c18 0 16 21-1 21h-18m66-27v27m0-21q-5-7-12-7c-14 0-16 28-1 28q7 0 13-7m12-33v40m12-40v40"></path><circle cx="85" cy="25" r="3" fill="#EEE6FF" stroke="none"></circle></g></g></g>
+<text x="1020" y="80" fill="#C4BACF" text-anchor="end" font-family="Inter, DejaVu Sans, sans-serif" font-weight="600" font-size="30">DEMO CUP</text>
+<path d="M60 112H1020" stroke="#3E3650" stroke-width="2"/>
+<text x="55" y="221" fill="#F7F5FF" text-anchor="start" font-family="Barlow Condensed, DejaVu Sans, sans-serif" font-weight="750" font-size="105">Starting XI</text>
+<text x="59" y="276" fill="#F7F5FF" text-anchor="start" font-family="Inter, DejaVu Sans, sans-serif" font-weight="750" font-size="49">Eko Harbour XI</text>
+<text x="60" y="324" fill="#C4BACF" text-anchor="start" font-family="Inter, DejaVu Sans, sans-serif" font-weight="550" font-size="35">vs Kano Foundry XI</text>
+<text x="270" y="80" fill="#C4BACF" text-anchor="start" font-family="Inter, DejaVu Sans, sans-serif" font-weight="700" font-size="25">DEMO</text>
+<text x="1020" y="320" fill="#C5A9FF" text-anchor="end" font-family="Barlow Condensed, DejaVu Sans, sans-serif" font-weight="750" font-size="49">4-3-3</text>
+<rect x="90" y="376" width="900" height="778" fill="#1B1726" fill-opacity=".20"/>
+<path d="M400 376l-270 778 M486 376l-270 778 M572 376l-270 778 M658 376l-270 778 M744 376l-270 778 M830 376l-270 778 M916 376l-270 778 M1002 376l-270 778 M1088 376l-270 778 M1174 376l-270 778 M1260 376l-270 778" clip-path="url(#formation-boundary)" fill="none" stroke="#C5A9FF" stroke-opacity=".075" stroke-width="2" aria-hidden="true"/>
+<g fill="none" stroke="#3E3650" stroke-opacity=".83" stroke-width="3" aria-hidden="true"><rect x="90" y="376" width="900" height="778" rx="2"/><path d="M90 765H990M342 376V480H738V376M435 376V420H645V376M342 1154V1050H738V1154M435 1154V1110H645V1154"/><circle cx="540" cy="765" r="97"/></g>
 <g><title>1 Ifeoma Oke</title>
 <circle cx="540" cy="1028" r="34" fill="#C5A9FF"/>
 <text x="540" y="1044" fill="#20122E" text-anchor="middle" font-family="Barlow Condensed, DejaVu Sans, sans-serif" font-weight="700" font-size="48">1</text>

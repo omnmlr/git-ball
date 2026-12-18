@@ -37,6 +37,6 @@ exports, not an actual app or device.
 
 [Dark confirmed formation](../design/previews/editorial-lineup-pitch-dark.svg)
 and [light unpositioned roster](../design/previews/editorial-lineup-roster-light.svg)
-are actual editable outputs of the two fictional fixtures. Inkscape 1.4
+are actual editable outputs of the two fictional fixtures. The dark ground echoes the accepted full-time reference; subtle diagonal marks only appear inside a confirmed schematic. Inkscape 1.4
 rendered 320×400 and 390×487 previews; visual inspection is separate from
 service qualification. The examples do not represent real teams or players.

@@ -33,12 +33,16 @@ class EditorialLineupTest(unittest.TestCase):
         visible = [el.text for el in svg.iter(SVG + "text")]
         self.assertIn("4-3-3", visible)
         self.assertIn("Formation schematic", visible)
-        self.assertIn("Demo", visible)
+        self.assertIn("DEMO", visible)
         text = self.cli(PITCH, "--text")
         self.assertIn(b"Halima Ogbuehi-Nwankwo", text.stdout)
         self.assertIn(b"Schematic, not tracked positions", text.stdout)
         light = self.inspect_svg(self.cli(ROSTER, "--theme", "light"))
         self.assertIn("No positions shown", [el.text for el in light.iter(SVG + "text")])
+        self.assertIsNotNone(svg.find(f".//{SVG}linearGradient[@id='lineup-night']"))
+        self.assertIsNotNone(svg.find(f".//{SVG}clipPath[@id='formation-boundary']"))
+        self.assertIsNone(light.find(f".//{SVG}clipPath[@id='formation-boundary']"))
+        self.assertIsNone(light.find(f".//{SVG}linearGradient[@id='lineup-night']"))
         self.assertIn("Formation not verified", light.find(SVG + "desc").text)
 
     def test_unverified_source_does_not_render_claimed_rows_and_full_names_are_retained(self):

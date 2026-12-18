@@ -12,9 +12,9 @@
   <g clip-path="url(#edge)" font-family="Inter, Arial, sans-serif">
     <rect width="826" height="837" fill="url(#night)"/>
     <path d="M528 0L239 837 M581 0L292 837 M634 0L345 837 M687 0L398 837 M740 0L451 837 M793 0L504 837 M846 0L557 837 M899 0L610 837 M952 0L663 837 M1005 0L716 837" fill="none" stroke="#9f72e1" stroke-opacity=".105" stroke-width="1.7"/>
-    <circle id="demo-brand-icon" cx="71" cy="66" r="20" fill="none" stroke="#b291fa" stroke-width="4"/>
-    <path id="demo-brand-shape" d="m58 57 18-5 8 16-13 12-13-10z" fill="#b291fa"/>
-    <text id="demo-brand-type" x="108" y="76" fill="#f7f5f8" font-size="34" font-weight="800" letter-spacing="-.9">gitball.</text>
+    <g id="demo-brand-icon" transform="translate(43 32) scale(.79)" aria-label="GitBall"><path d="M68 18H32c-5 0-9 2-12 5L11 34c-2 3-3 6-3 9v5c0 12 8 19 20 19h24c11 0 18-7 18-18v-5H47" fill="none" stroke="#EEE6FF" stroke-width="9" stroke-linecap="round" stroke-linejoin="round"/><circle cx="32" cy="44" r="5.5" fill="#EEE6FF"/><g stroke="#EEE6FF" stroke-width="5.5" stroke-linecap="round" stroke-linejoin="round" fill="none"><path d="M85 36v27m14-40v30q0 10 10 10m-16-27h18m13 27V24h17c13 0 16 18 2 18h-19m19 0c18 0 16 21-1 21h-18m66-27v27m0-21q-5-7-12-7c-14 0-16 28-1 28q7 0 13-7m12-33v40m12-40v40"/><circle cx="85" cy="25" r="3" fill="#EEE6FF" stroke="none"/></g></g>
+    <g id="demo-brand-shape"/>
+    <g id="demo-brand-type"/>
     <text id="competition" x="774" y="75" text-anchor="end" fill="#c8b0e8" font-size="20" font-weight="500" letter-spacing="4.5">LONDON DERBY</text>
     <text x="413" y="194" text-anchor="middle" fill="#c096f4" font-size="26" font-weight="800" letter-spacing="8">FULL TIME</text>
     <circle id="home-disc" cx="144" cy="353" r="64" fill="#18377e" stroke="#426dcb" stroke-width="5"/>

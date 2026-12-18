@@ -1,3 +1,4 @@
+from hashlib import sha256
 import json
 from pathlib import Path
 import subprocess
@@ -20,7 +21,23 @@ class ReferenceResultTests(unittest.TestCase):
         self.assertEqual(root.get("viewBox"), "0 0 826 837")
         self.assertIn("Design demonstration, not a real score.", root.find(NS + "desc").text)
         elements = {node.get("id"): node for node in root.iter()}
-        self.assertEqual(elements["demo-brand-type"].text, "gitball.")
+        wordmark = elements["demo-brand-icon"]
+        self.assertEqual(wordmark.get("aria-label"), "GitBall")
+        self.assertEqual(wordmark.get("transform"), "translate(43 32) scale(.79)")
+        self.assertFalse(list(elements["demo-brand-shape"]))
+        self.assertFalse(list(elements["demo-brand-type"]))
+        self.assertIsNone(elements["demo-brand-type"].text)
+        canonical = ET.parse(ROOT / "design/brand/gitball-wordmark-dark.svg").getroot()
+        expected_paths = [node.get("d") for node in canonical.iter(NS + "path")]
+        self.assertEqual([node.get("d") for node in wordmark.iter(NS + "path")], expected_paths)
+        art = root.find(NS + "g")
+        for slot in ("demo-brand-icon", "demo-brand-shape", "demo-brand-type"):
+            art.remove(elements[slot])
+        # Guard the exact accepted composition outside its three wordmark slots.
+        def shape(node):
+            return [node.tag, sorted(node.attrib.items()), node.text, node.tail, [shape(child) for child in node]]
+        structure = json.dumps(shape(root), ensure_ascii=True, separators=(",", ":")).encode("ascii")
+        self.assertEqual(sha256(structure).hexdigest(), "8bf3f0a9215e3cae365ec7a145ff29f81ddfc09de2b12124c773f26ef02bcd11")
         self.assertEqual(elements["home-score"].text, "3")
         self.assertEqual(elements["away-score"].text, "1")
         self.assertEqual(elements["status"].text, "DEMO GRAPHIC")

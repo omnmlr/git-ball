@@ -125,7 +125,7 @@ def _report(registry, at):
 
 
 def _audit(registry, at, country, horizon):
-    """Summarize review work without including any URL or probing a link."""
+    """Summarize review work without exposing link fields or probing a link."""
     if not 1 <= horizon <= 168:
         raise ValueError("Review horizon must be 1–168 hours.")
     country = _country(country.upper()) if country is not None else None
@@ -191,7 +191,7 @@ def build_parser():
     commands = parser.add_subparsers(dest="command", required=True)
     parser_validate = commands.add_parser("validate", help="validate and report active, expired and disabled entries")
     parser_validate.set_defaults(apply=False, expect=None)
-    audit = commands.add_parser("audit", help="summarize renewals and unusable fixture codes without URLs")
+    audit = commands.add_parser("audit", help="summarize renewals and codes without separate watch/source link fields")
     audit.set_defaults(apply=False, expect=None)
     audit.add_argument("--country", help="report only this country code")
     audit.add_argument("--horizon-hours", type=int, default=48, help="flag active listings expiring within 1–168 hours")

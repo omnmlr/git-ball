@@ -264,22 +264,38 @@ class PreferenceStore:
 
     def update_whatsapp_favorites(self, actor, *, expected_revision, favorite_teams,
                                   event_id, occurred_at, received_at, delete_empty=False):
-        """Mutate only the favorites for a trusted WhatsApp DM and fence replays.
+        """Change the favorites (not the AI mode) in a verified WhatsApp DM."""
+        teams = _teams(favorite_teams)
+        if type(delete_empty) is not bool or (delete_empty and teams):
+            raise ValueError("Invalid adapter mutation metadata.")
+        return self._update_whatsapp_preference(
+            actor, expected_revision=expected_revision, favorite_teams=teams,
+            event_id=event_id, occurred_at=occurred_at, received_at=received_at,
+            delete_empty=delete_empty,
+        )
 
-        Message IDs and timestamps must be supplied by the verified transport,
-        not extracted from message text or accepted from a public caller.
-        Equal-second mutations are ambiguous and rejected, even if IDs differ.
-        """
+    def update_whatsapp_ai_mode(self, actor, *, expected_revision, ai_mode,
+                                event_id, occurred_at, received_at):
+        """Save a requested mode only; this is not inference authorization."""
+        return self._update_whatsapp_preference(
+            actor, expected_revision=expected_revision, ai_mode=_mode(ai_mode),
+            event_id=event_id, occurred_at=occurred_at, received_at=received_at,
+        )
+
+    def _update_whatsapp_preference(self, actor, *, expected_revision,
+                                    event_id, occurred_at, received_at,
+                                    favorite_teams=UNSET, ai_mode=UNSET, delete_empty=False):
+        """Fence both commands using one per-user order and receipt transaction."""
         scope = "user"
         key = self._scope_key(actor, scope)
         expected = _revision(expected_revision)
-        teams = _teams(favorite_teams)
         if actor.platform != "whatsapp" or actor.group is not None or actor.group_role is not None:
             raise PermissionError("A verified private WhatsApp actor is required.")
         if (not isinstance(event_id, str) or DM_EVENT.fullmatch(event_id) is None
-                or any(type(n) is not int or not 0 <= n <= 2**62 for n in (occurred_at, received_at))
-                or type(delete_empty) is not bool or (delete_empty and teams)):
+                or any(type(n) is not int or not 0 <= n <= 2**62 for n in (occurred_at, received_at))):
             raise ValueError("Invalid adapter mutation metadata.")
+        # Keep the original receipt domain and tables so old favorite receipts
+        # still fence all WhatsApp DM preference mutations after an upgrade.
         receipt = hmac.new(self._key, b"gitball-favorites-receipt:v1\0" + key.encode("ascii")
                            + b"\0" + event_id.encode("ascii"), hashlib.sha256).hexdigest()
         expiry = occurred_at + DM_PAST_SECONDS
@@ -314,17 +330,19 @@ class PreferenceStore:
             if delete_empty and old.ai_mode == "sports-only":
                 db.execute("DELETE FROM preferences WHERE scoped_key=?", (key,))
                 return Preferences(scope)
-            if teams == old.favorite_teams:
+            teams = old.favorite_teams if favorite_teams is UNSET else favorite_teams
+            mode = old.ai_mode if ai_mode is UNSET else ai_mode
+            if (teams, mode) == (old.favorite_teams, old.ai_mode):
                 return old
             revision = secrets.token_hex(16)
             db.execute(
                 """INSERT INTO preferences(scoped_key, favorite_teams, ai_mode, revision)
                    VALUES (?, ?, ?, ?)
                    ON CONFLICT(scoped_key) DO UPDATE SET favorite_teams=excluded.favorite_teams,
-                       revision=excluded.revision""",
-                (key, json.dumps(teams, ensure_ascii=False), old.ai_mode, revision),
+                       ai_mode=excluded.ai_mode, revision=excluded.revision""",
+                (key, json.dumps(teams, ensure_ascii=False), mode, revision),
             )
-            return Preferences(scope, teams, old.ai_mode, revision)
+            return Preferences(scope, teams, mode, revision)
 
 
     def delete(self, actor, scope, *, expected_revision):

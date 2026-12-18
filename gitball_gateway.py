@@ -89,6 +89,8 @@ TABLE_REQUEST = re.compile(
     r"(?: (\d{4}-\d{2}-\d{2}))?[?!.]?", re.I,
 )
 FAVORITES_REQUEST = re.compile(r"/favorites(?: +(.+?))?", re.I)
+AI_MODE_REQUEST = re.compile(r"/aimode(?:\s+([\s\S]*))?", re.I)
+AI_MODE_LABELS = {"sports-only": "Sports Only", "minimal-ai": "Minimal AI", "full-ai": "Full AI"}
 MYFIXTURES_REQUEST = re.compile(r"/myfixtures(?: +(.+?))?", re.I)
 WA_DM_ID = re.compile(r"wa:[0-9]{1,30}@(?:lid|s\.whatsapp\.net)\Z", re.ASCII)
 PRIVATE_BASENAME = re.compile(r"[a-zA-Z0-9_-][a-zA-Z0-9_.-]{0,63}\Z", re.ASCII)
@@ -149,17 +151,60 @@ def _favorites_store(reference):
     return PreferenceStore(path.parent / private["database"], read_key_file(path.parent / private["key_file"]))
 
 
-def _private_favorites_actor(event, cfg):
+def _verified_whatsapp_dm(event):
     actor = event.get("actor_id")
+    if (event.get("scope") == "direct" and event.get("platform") == "whatsapp"
+            and event.get("addressed") is True and isinstance(actor, str)
+            and actor == event.get("conversation_id") and WA_DM_ID.fullmatch(actor)):
+        return actor
+    return None
+
+
+def _private_favorites_actor(event, cfg):
     if event.get("scope") != "direct":
         return None, "Use a private message for your favorites."
-    if (event.get("platform") != "whatsapp" or event.get("addressed") is not True
-            or not isinstance(actor, str) or actor != event.get("conversation_id")
-            or WA_DM_ID.fullmatch(actor) is None):
+    actor = _verified_whatsapp_dm(event)
+    if actor is None:
         return None, "Favorites need a verified private WhatsApp chat."
     if not cfg.get("favorites_config"):
         return None, "Private favorites are not enabled in this chat."
     return actor, None
+
+
+def _chat_ai_mode(command, event, cfg, now):
+    actor = _verified_whatsapp_dm(event)
+    if actor is None:
+        return ""
+    if cfg.get("ai_preferences_enabled") is not True or not cfg.get("favorites_config"):
+        return "Private AI preferences are not enabled here. Sports questions still work without AI."
+    action = (command or "").casefold()
+    if action and action not in AI_MODE_LABELS:
+        return "Use /aimode sports-only, /aimode minimal-ai, or /aimode full-ai. Don’t send API keys."
+    from gitball_preferences import Actor, DM_EVENT, PreferenceConflict, PreferenceReplay
+
+    event_id, event_at = event.get("whatsapp_event_id"), event.get("whatsapp_event_at")
+    if action and (not isinstance(event_id, str) or DM_EVENT.fullmatch(event_id) is None
+                   or type(event_at) is not int or event_at < 0):
+        return "Send a new /aimode command from your verified private chat."
+    try:
+        store = _favorites_store(cfg["favorites_config"])
+        identity = Actor("whatsapp", actor)
+        current = store.read(identity)
+        if action:
+            current = store.update_whatsapp_ai_mode(
+                identity, expected_revision=current.revision, ai_mode=action,
+                event_id=event_id, occurred_at=event_at, received_at=int(now.timestamp()),
+            )
+        prefix = "Saved requested mode: " if action else "Requested mode: "
+        return (prefix + AI_MODE_LABELS[current.ai_mode]
+                + ". This is a preference only; inference is not enabled in this adapter. "
+                  "Sports questions still work without AI.")
+    except PreferenceReplay:
+        return "No change. Please send a fresh /aimode command."
+    except PreferenceConflict:
+        return "Your preferences changed. Send /aimode to check them, then try again."
+    except (OSError, sqlite3.Error, TypeError, ValueError, RecursionError):
+        return "Private AI preferences are unavailable right now. Sports questions still work without AI."
 
 
 def _snapshot_freshness(snapshot, now, zone):
@@ -514,6 +559,9 @@ def _chat_help(event, cfg):
                      "When quoting someone else’s dated score, mention GitBall and use /factcheck.")
     else:
         lines.append("Reply to a dated score with /factcheck to check it against the source.")
+    if (cfg.get("ai_preferences_enabled") is True and cfg.get("favorites_config")
+            and _verified_whatsapp_dm(event) is not None):
+        lines.append("Use /aimode to check your private requested mode.")
     restriction = _follow_restriction(event, cfg)
     if restriction is None:
         if cfg.get("bundesliga_cache"):
@@ -614,6 +662,8 @@ def response(event, cfg, now=None):
         return _chat_myfixtures(personalized[1], event, cfg, now)
     if favorites := FAVORITES_REQUEST.fullmatch(raw):
         return _chat_favorites(favorites[1], event, cfg, now)
+    if ai_mode := AI_MODE_REQUEST.fullmatch(raw):
+        return _chat_ai_mode(ai_mode[1], event, cfg, now)
     if re.fullmatch(r"/?(?:support|github|star)", raw, re.I):
         return "💜 *Support GitBall*\nIf GitBall helps, a GitHub star is appreciated:\n" + cfg["repo_url"]
     if re.fullmatch(r"/?(?:help|start|hi|hello|hey|how far|wetin you fit do)[?!]?", raw, re.I):

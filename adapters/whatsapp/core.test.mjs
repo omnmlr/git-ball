@@ -191,3 +191,59 @@ test('offline WhatsApp addressing routes favorites only for the same private cha
     rmSync(state,{recursive:true,force:true});
   }
 });
+
+
+test('offline WhatsApp AI mode opt-in is private, replay-fenced and preference-only', {
+  skip:process.platform === 'win32',
+}, async () => {
+  const state=mkdtempSync(join(realpathSync(tmpdir()),'gitball-wa-ai-mode-'));
+  const privateConfig=join(state,'prefs.json'), config=join(state,'gateway.json');
+  const key=join(state,'pseudonym-fixture'), database=join(state,'prefs.sqlite3');
+  const script=fileURLToPath(new URL('../../gitball_gateway.py',import.meta.url));
+  const data=fileURLToPath(new URL('../../examples/synthetic.json',import.meta.url));
+  const cwd=fileURLToPath(new URL('../../',import.meta.url));
+  const send=(payload)=>runGateway({script,config,payload,cwd});
+  const now=Math.floor(Date.now()/1000), stamp=now-15, other='55@lid';
+  const routed=(text,id='read',eventAt=stamp,chat=direct)=>route({
+    ...dm,key:{...dm.key,id,remoteJid:chat},messageTimestamp:eventAt,message:{conversation:text},
+  },{...options,now,allow:new Set([direct,other])}).payload;
+  const cfg={data,synthetic_demo:true,quota_db:join(state,'quota.sqlite3'),
+    repo_url:'https://github.com/omnmlr/git-ball',favorites_config:privateConfig,
+    limits:{user:25}};
+  try {
+    writeFileSync(key,Buffer.alloc(32,21),{mode:0o600});
+    writeFileSync(privateConfig,JSON.stringify({key_file:'pseudonym-fixture',
+      database:'prefs.sqlite3'}),{mode:0o600});
+    writeFileSync(config,JSON.stringify(cfg),{mode:0o600});
+    assert.match(await send(routed('/aimode')),/preferences are not enabled/);
+    assert.equal(existsSync(database),false);
+    writeFileSync(config,JSON.stringify({...cfg,ai_preferences_enabled:true}),{mode:0o600});
+    assert.equal(routed('/aimode').whatsapp_event_id,undefined);
+    assert.match(await send(routed('/aimode')),/Requested mode: Sports Only/);
+    assert.match(await send(routed('/help')),/Use \/aimode/);
+    const nonsense='/aimode NOT-A-KEY-TEST-PLACEHOLDER';
+    assert.equal(routed(nonsense).whatsapp_event_id,undefined);
+    const guidance=await send(routed(nonsense));
+    assert.doesNotMatch(guidance,/NOT-A-KEY-TEST-PLACEHOLDER/);
+    assert.match(guidance,/Don’t send API keys/);
+    assert.match(await send(routed('/aimode full-ai','older',stamp)),/Saved requested mode: Full AI.*not enabled/);
+    assert.match(await send(routed('/favorites Arsenal','favorite',stamp+1)),/Saved Arsenal/);
+    assert.match(await send(routed('/aimode minimal-ai','selected',stamp+2)),
+      /Saved requested mode: Minimal AI.*preference only/);
+    assert.match(await send(routed('/aimode full-ai','older',stamp)),/No change/);
+    assert.match(await send(routed('/favorites Everton','different-older',stamp+1)),/No change/);
+    assert.deepEqual(JSON.parse(await send(routed('/favorites export'))),{favorite_teams:['Arsenal']});
+    assert.match(await send(routed('/aimode','other-read',stamp,other)),/Requested mode: Sports Only/);
+    assert.equal(await send({...routed('/aimode'),actor_id:'wa:'+other}),'');
+    const inGroup=groupMessage({mentionedJid:[bot]});
+    inGroup.message.extendedTextMessage.text='@10 /aimode sports-only';
+    const groupPayload=route(inGroup,options).payload;
+    assert.equal(groupPayload.whatsapp_event_id,undefined);
+    assert.equal(await send(groupPayload),'');
+    assert.match(await send(routed('/aimode')),/Requested mode: Minimal AI/);
+    assert.match(await send(routed('/aimode sports-only','reset',stamp+3)),/Saved requested mode: Sports Only/);
+    assert.deepEqual(JSON.parse(await send(routed('/favorites export'))),{favorite_teams:['Arsenal']});
+  } finally {
+    rmSync(state,{recursive:true,force:true});
+  }
+});

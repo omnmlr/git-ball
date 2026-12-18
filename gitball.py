@@ -75,22 +75,43 @@ def reply(query, matches, now, viewer_zone, source_label):
             return 'The requested team is not recognized in this snapshot.'
         if len(matched) != 1:
             return 'More than one team matches that name. Try its full name.'
-        upcoming = {(kickoff, a, b) for _, kickoff, a, b, _ in matches
-                    if kickoff is not None and kickoff > now and matched.intersection((a, b))}
-        upcoming.difference_update((kickoff, a, b) for _, kickoff, a, b, score in matches
-                                   if score is not None)
+        candidate = [(day, kickoff, a, b, score) for day, kickoff, a, b, score in matches
+                     if matched.intersection((a, b))]
+        played = {(kickoff, a, b) for _, kickoff, a, b, score in candidate if score is not None}
+        timed = {(day, kickoff, a, b) for day, kickoff, a, b, score in candidate
+                 if kickoff is not None and kickoff > now and score is None
+                 and (kickoff, a, b) not in played}
+        resolved = {(day, a, b) for day, kickoff, a, b, score in candidate
+                    if kickoff is not None or score is not None}
+        # With no kickoff, this is a source-calendar date, not a WAT instant.
+        # Allow yesterday UTC because the source may be west of UTC; never infer a time.
+        min_source_day = now.astimezone(timezone.utc).date() - timedelta(days=1)
+        unknown = {(day, a, b) for day, kickoff, a, b, score in candidate
+                   if kickoff is None and score is None and day >= min_source_day
+                   and (day, a, b) not in resolved}
         lines = []
-        if upcoming:
-            earliest = min(kickoff for kickoff, _, _ in upcoming)
-            earliest_matches = sorted((a, b) for kickoff, a, b in upcoming if kickoff == earliest)
+        if timed:
+            earliest = min(kickoff for _, kickoff, _, _ in timed)
+            earliest_matches = sorted({(a, b) for _, kickoff, a, b in timed if kickoff == earliest})
+            boundary = max(day for day, kickoff, _, _ in timed if kickoff == earliest)
+            unknown = {(day, a, b) for day, a, b in unknown if day <= boundary}
+            if unknown:
+                lines.append('First known kickoff; another fixture may come first:')
+            elif len(earliest_matches) > 1:
+                lines.append('Multiple matching fixtures share the earliest time:')
             stamp = earliest.astimezone(viewer_zone).strftime('%Y-%m-%d %H:%M %Z')
-            lines = [f'{stamp} · {a} vs {b} (scheduled snapshot)' for a, b in earliest_matches[:4]]
-            if len(earliest_matches) > 1:
-                lines.insert(0, 'Multiple matching fixtures share the earliest time:')
+            lines.extend(f'{stamp} · {a} vs {b} (scheduled snapshot)' for a, b in earliest_matches[:4])
             if len(earliest_matches) > 4:
                 lines.append(f'+{len(earliest_matches) - 4} more tied fixtures.')
-        else:
+        elif not unknown:
             lines.append('No upcoming fixture with a known kickoff for that team in this snapshot.')
+        else:
+            lines.append('No confirmed kickoff time. Fixture dates in this snapshot:')
+        if unknown:
+            lines.extend(f'{day} · {a} vs {b} (time unknown; source date)'
+                         for day, a, b in sorted(unknown)[:4])
+            if len(unknown) > 4:
+                lines.append(f'+{len(unknown) - 4} more fixtures with unknown kickoff times.')
         return '\n'.join(lines) + f'\nSource: {source_label} (snapshot, not live).'
     if not matched and re.search(r'\b(?:fixtures?|results|matches|games) for\b', q):
         return 'The requested team is not recognized in this snapshot.'

@@ -21,10 +21,12 @@ class PidginFixtureTests(unittest.TestCase):
         now = datetime.now(timezone.utc)
         self.tomorrow = (now.astimezone(viewer) + timedelta(days=1)).date().isoformat()
         self.now = now.isoformat()
+        self.today = now.astimezone(viewer).date().isoformat()
         self.data = work / "fixture.json"
         self.data.write_text(json.dumps({"matches": [
             {"date": (now.astimezone(viewer) - timedelta(days=1)).date().isoformat(),
              "time": "10:00", "team1": "Chelsea FC", "team2": "Arsenal FC", "score": [1, 0]},
+            {"date": self.today, "team1": "Chelsea FC", "team2": "Leeds United FC", "score": [2, 1]},
             {"date": self.tomorrow, "team1": "Chelsea FC", "team2": "Aston Villa FC"},
             {"date": self.tomorrow, "time": "14:45", "team1": "Everton FC", "team2": "Chelsea FC"},
             {"date": self.tomorrow, "time": "18:00", "team1": "Chelsea FC", "team2": "Wolves FC"},
@@ -64,6 +66,15 @@ class PidginFixtureTests(unittest.TestCase):
         self.assertEqual(self.gateway("Abeg, who dey win?").strip(),
                          "Live scores are unavailable: no live feed is configured.")
         self.assertEqual(self.gateway("Who is winning?"), self.gateway("Abeg, who dey win?"))
+        self.assertIn("Chelsea FC 2–1 Leeds United FC (FT)", self.gateway("Show Chelsea results today"))
+        for live_prompt in ("Abeg, who dey win Chelsea match?",
+                            "Who is winning the Chelsea match?",
+                            "Who is ahead in Chelsea vs Leeds?"):
+            with self.subTest(live_prompt=live_prompt):
+                self.assertEqual(self.gateway(live_prompt).strip(),
+                                 "Live scores are unavailable: no live feed is configured.")
+        result = self.gateway("Show completed Chelsea results on " + self.today)
+        self.assertIn("Chelsea FC 2–1 Leeds United FC (FT)", result)
         scheduled = self.gateway("Who dey play tomorrow?")
         self.assertIn("Aston Villa", scheduled)  # day schedule may show unknown kickoff
         self.assertIn("Tottenham", scheduled)

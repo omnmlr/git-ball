@@ -1,0 +1,65 @@
+{
+  "team": "Eko Harbour XI",
+  "opponent": "Kano Foundry XI",
+  "competition": "Demo Cup",
+  "source": "Fictional teams and players",
+  "sample": true,
+  "formation": "4-3-3",
+  "starters": [
+    {
+      "number": 1,
+      "name": "Ifeoma Oke",
+      "row": 0
+    },
+    {
+      "number": 2,
+      "name": "Chinaza Odili",
+      "row": 1
+    },
+    {
+      "number": 4,
+      "name": "Kenechukwu Ude",
+      "row": 1
+    },
+    {
+      "number": 5,
+      "name": "Tolu Adeyemi",
+      "row": 1
+    },
+    {
+      "number": 16,
+      "name": "Zainab Abdullahi",
+      "row": 1
+    },
+    {
+      "number": 6,
+      "name": "Ngozi Nwosu",
+      "row": 2
+    },
+    {
+      "number": 8,
+      "name": "Amara Okoro",
+      "row": 2
+    },
+    {
+      "number": 10,
+      "name": "Mariam Lawal",
+      "row": 2
+    },
+    {
+      "number": 7,
+      "name": "Favour Eze",
+      "row": 3
+    },
+    {
+      "number": 9,
+      "name": "Aisha Sulaiman",
+      "row": 3
+    },
+    {
+      "number": 11,
+      "name": "Halima Ogbuehi-Nwankwo",
+      "row": 3
+    }
+  ]
+}

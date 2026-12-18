@@ -8,6 +8,27 @@ Use an isolated unprivileged user and keep credentials and state outside the che
 - Pilot telemetry: sample RSS/CPU, count authorized requests and skipped sends without body text, track provider age and error codes, and record candidate match event time versus observation time. A process benchmark does not establish WhatsApp network capacity.
 - Disconnect from the phone’s linked-devices screen to end the pilot. Loss of the link, a suspension or policy restriction is an explicit stop, not an automatic account-replacement trigger.
 
+## Rehearse the sports image layout offline
+
+Run Python 3.10+ and an installed IANA time-zone database from a clean
+checkout:
+
+```sh
+python3 deploy/stage-sports.py
+```
+
+The check recreates the sports image's Python COPY list and two required
+example files in a disposable directory, then invokes the default sports
+command and an addressed gateway snapshot table. An unaddressed group must
+remain quiet. This catches a missing copied module even if the full-checkout
+rehearsal passes. Do not use it to run an untrusted checkout.
+
+No Docker daemon, image pull, secrets, network service, account, or live
+data is needed. This is a host-Python layout check, not a real Docker build,
+container isolation test, or deployment approval. The sports image does not
+include messaging adapters or MCP; don't treat a passing result as packaging
+or delivery evidence for those components.
+
 ## Local capacity and noisy-actor rehearsal
 
 From the repository root on Linux or macOS:

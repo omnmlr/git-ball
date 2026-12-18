@@ -62,6 +62,26 @@ not fetch or follow links**, establish stream availability, check login or
 cross-check broadcaster rights automatically. Scheduled rights and redirects
 may change after review, so use short review windows. Disable doubtful rows.
 
+### Find listings that need operator review
+
+Run the read-only, URL-free audit before a matchday or during a regular review:
+
+```sh
+python3 -m gitball_viewing_registry --registry "$private/viewing.json" \
+  audit --country NG --horizon-hours 48
+```
+
+This groups the reviewed registry rows by local eligibility and lists expired
+entries and active entries that expire within the horizon, including at the
+exact horizon boundary. Disabled and not-yet-reviewed rows are counted
+separately. It also flags legacy/manual fixture codes that cannot be used
+with `/watch`. Omit the country filter to audit the whole registry. The
+report contains fixture codes and service labels, not watch or source URLs;
+it creates no lock or changes. A zero count does not mean coverage is complete:
+the audit cannot tell which fixtures ought to have a broadcaster or whether an
+existing broadcaster link is still available. Use `validate` privately to
+inspect the full source and URL fields and review them manually.
+
 ## Chat behavior
 
 Ask `/watch FIXTURE_ID NG` using the fixture ID issued by the configured

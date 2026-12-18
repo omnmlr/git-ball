@@ -1,6 +1,16 @@
 import {spawn} from 'node:child_process';
 import {setTimeout as pause} from 'node:timers/promises';
 
+function stripBotAddress(value, botJids) {
+  // The caller already checked mention metadata. Only the bot's own normalized
+  // phone/LID may be removed, not another user's visible mention or bare text.
+  const isBot = digits => botJids.has(digits + '@s.whatsapp.net') || botJids.has(digits + '@lid');
+  return value
+    .replace(/^\s*@([0-9]{1,30})(?=$|[\s,:;.!?])[,;:.!?]?\s*/, (all, digits) => isBot(digits) ? '' : all)
+    .replace(/(?:^|\s+)@([0-9]{1,30})[,;:.!?]?\s*$/, (all, digits) => isBot(digits) ? '' : all)
+    .trim();
+}
+
 export function route(raw, {allow, you, normalize, sent, now = Date.now() / 1000}) {
   const key = raw?.key;
   const chat = key?.remoteJid;
@@ -19,8 +29,7 @@ export function route(raw, {allow, you, normalize, sent, now = Date.now() / 1000
   if (group && !mentioned && !quote) return;
   const actor = group ? key.participant : chat;
   if (typeof actor !== 'string') return;
-  const prefix = mentioned ? /^\s*@\d+\s*/ : /^$/;
-  const cleaned = text.replace(prefix, '').trim();
+  const cleaned = mentioned ? stripBotAddress(text, you) : text.trim();
   if (!cleaned) return;
   const explicitCheck = /^\/?fact[ -]?check\s*$/i.test(cleaned);
   const selected = context?.quotedMessage?.conversation ?? context?.quotedMessage?.extendedTextMessage?.text;

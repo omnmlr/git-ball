@@ -1,7 +1,7 @@
 """Preview and apply operator-reviewed viewing links. No URLs are fetched."""
 import argparse
 from contextlib import contextmanager, nullcontext
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 import hashlib
 import json
 import os
@@ -11,6 +11,9 @@ import stat
 import tempfile
 
 from gitball_presentation import ViewingRegistry, _country, _text, _time
+
+
+_FIXTURE_ID = re.compile(r"[A-Za-z0-9_-]{1,80}")
 
 
 class RegistryConflict(RuntimeError):
@@ -68,7 +71,7 @@ def _publish(path, content):
 
 
 def _target(args):
-    if re.fullmatch(r"[A-Za-z0-9_-]{1,80}", args.fixture_id) is None:
+    if _FIXTURE_ID.fullmatch(args.fixture_id) is None:
         raise ValueError("Use a fixture ID accepted by /watch (1–80 letters, numbers, underscores or hyphens).")
     return args.fixture_id, _country(args.country.upper()), _text(args.service, 80)
 
@@ -121,6 +124,35 @@ def _report(registry, at):
     ]
 
 
+def _audit(registry, at, country, horizon):
+    """Summarize review work without including any URL or probing a link."""
+    if not 1 <= horizon <= 168:
+        raise ValueError("Review horizon must be 1–168 hours.")
+    country = _country(country.upper()) if country is not None else None
+    counts = dict.fromkeys(("active", "expires-soon", "expired", "not-yet-in-window", "disabled"), 0)
+    actions = []
+    for row in registry.entries:
+        if country is not None and row.country != country:
+            continue
+        status = row.status(at)
+        if status == "active" and row.expires_at - at <= timedelta(hours=horizon):
+            status = "expires-soon"
+        counts[status] += 1
+        reasons = []
+        if status in ("expired", "expires-soon"):
+            reasons.append(status)
+        if _FIXTURE_ID.fullmatch(row.fixture_id) is None:
+            reasons.append("unreachable-watch-code")
+        if reasons:
+            actions.append({
+                "fixture_id": row.fixture_id, "country": row.country, "service": row.service,
+                "expires_at": row.expires_at.isoformat(), "reasons": reasons,
+            })
+    actions.sort(key=lambda row: (row["country"], row["fixture_id"], row["service"]))
+    return {"at": at.isoformat(), "country": country, "horizon_hours": horizon,
+            "counts": counts, "review": actions, "network_checked": False}
+
+
 def execute(args):
     at = _time(args.at) if args.at else datetime.now(timezone.utc)
     if args.apply and not args.expect:
@@ -133,6 +165,8 @@ def execute(args):
         if args.apply and current != args.expect:
             raise RegistryConflict("Registry changed since preview; no writes applied.")
         registry = ViewingRegistry.parse(raw)
+        if args.command == "audit":
+            return {"revision": current, **_audit(registry, at, args.country, args.horizon_hours)}
         original = json.loads(raw)
         if args.command == "validate":
             return {"revision": current, "approved_hosts": original["approved_hosts"],
@@ -157,6 +191,10 @@ def build_parser():
     commands = parser.add_subparsers(dest="command", required=True)
     parser_validate = commands.add_parser("validate", help="validate and report active, expired and disabled entries")
     parser_validate.set_defaults(apply=False, expect=None)
+    audit = commands.add_parser("audit", help="summarize renewals and unusable fixture codes without URLs")
+    audit.set_defaults(apply=False, expect=None)
+    audit.add_argument("--country", help="report only this country code")
+    audit.add_argument("--horizon-hours", type=int, default=48, help="flag active listings expiring within 1–168 hours")
     for name in ("approve-host", "add", "update", "disable"):
         command = commands.add_parser(name, help="preview by default; add --apply and reviewed revision to write")
         command.add_argument("--apply", action="store_true")

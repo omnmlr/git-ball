@@ -641,11 +641,22 @@ def response(event, cfg, now=None):
         return _chat_analytics(table_request, form_request, cfg, payload, matches, now, source_zone)
     if re.fullmatch(r"/?fact[ -]?check", raw, re.I):
         quoted = event.get("quoted")
-        claim = re.fullmatch(r"(\d{4}-\d{2}-\d{2}) +([^\d\n]{1,120}) +(\d{1,2})[-–](\d{1,2}) +([^\d\n]{1,120})",
-                             quoted.strip()) if isinstance(quoted, str) and len(quoted) <= 500 else None
+        claim = (re.fullmatch(r"([0-9]{4}-[0-9]{2}-[0-9]{2}) +(.+)", quoted.strip())
+                 if isinstance(quoted, str) and len(quoted) <= 500 and quoted.strip().isprintable() else None)
+        instruction = "Quote a claim like: 2025-08-15 Liverpool FC 4–2 AFC Bournemouth. Only dated full-time scores are supported."
         if not claim:
-            return "Quote a claim like: 2025-08-15 Liverpool FC 4–2 AFC Bournemouth. Only dated full-time scores are supported."
-        day, home, a, b, away = claim.groups()
+            return instruction
+        day, body = claim.groups()
+        # Require one stand-alone score token. Digits elsewhere belong to club names.
+        # Do not guess where a claim with multiple score tokens should split.
+        scores = list(re.finditer(r"(?<= )([0-9]{1,2})[-–]([0-9]{1,2})(?= )", body))
+        if len(scores) != 1:
+            return instruction
+        token = scores[0]
+        home, away = body[:token.start()].strip(), body[token.end():].strip()
+        if not (1 <= len(home) <= 120 and 1 <= len(away) <= 120):
+            return instruction
+        a, b = token.groups()
         source = cfg.get("source", "local snapshot")
         caveat = f"Source: {source} (configured snapshot, not live)."
         try:
@@ -654,8 +665,10 @@ def response(event, cfg, now=None):
             return "That date is invalid. Use YYYY-MM-DD."
         home_key, away_key = home.strip().casefold(), away.strip().casefold()
         evidence = None
-        for match_day, _, team1, team2, score in matches:
-            if (match_day != claimed_day or score is None or
+        if claimed_day > now.astimezone(source_zone).date():
+            return f"I couldn’t verify a full-time result for that future date.\n{caveat}"
+        for match_day, kickoff, team1, team2, score in matches:
+            if (match_day != claimed_day or score is None or (kickoff is not None and kickoff > now) or
                     (team1.casefold(), team2.casefold()) != (home_key, away_key)):
                 continue
             if evidence is None:

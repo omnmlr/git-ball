@@ -1,0 +1,32 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="826" height="837" viewBox="0 0 826 837" role="img" aria-labelledby="title desc">
+<title id="title">Goal credited to Northbridge: Harbour City 0–1 Northbridge</title><desc id="desc">Goal credited to Northbridge · 90+8′ · Adaeze M. Chukwudumebi-Okafor
+Score after goal: Harbour City 0–1 Northbridge
+City Cup · 08 Jan 2026 UTC
+Source: GitBall fictional replay · DEMO · SYNTHETIC · Not live
+Scorer/minute source: GitBall fictional scorer note
+Event: 2026-01-08T20:57:00.000000Z · Observed: 2026-01-08T20:57:08.000000Z · synthetic-fixture/b/4</desc>
+<defs><linearGradient id="night" x1="0%" y1="8%" x2="100%" y2="98%">
+<stop offset="0" stop-color="#100d19"/><stop offset=".53" stop-color="#161022"/>
+<stop offset="1" stop-color="#221337"/></linearGradient>
+<clipPath id="edge"><rect width="826" height="837" rx="28"/></clipPath></defs>
+<g clip-path="url(#edge)" font-family="Inter, Arial, sans-serif">
+<rect x="0" y="0" width="826" height="837" rx="0" fill="url(#night)"/>
+<path d="M528 0L239 837 M581 0L292 837 M634 0L345 837 M687 0L398 837 M740 0L451 837 M793 0L504 837 M846 0L557 837 M899 0L610 837 M952 0L663 837 M1005 0L716 837" fill="none" stroke="#8666C6" stroke-opacity=".13" stroke-width="1.7"/>
+<g transform="translate(-13 0) scale(1.32)"><g transform="translate(42 20) scale(.67)"><path d="M68 18H32c-5 0-9 2-12 5L11 34c-2 3-3 6-3 9v5c0 12 8 19 20 19h24c11 0 18-7 18-18v-5H47" fill="none" stroke="#EEE6FF" stroke-width="9" stroke-linecap="round" stroke-linejoin="round"></path><circle cx="32" cy="44" r="5.5" fill="#EEE6FF"></circle><g stroke="#EEE6FF" stroke-width="5.5" stroke-linecap="round" stroke-linejoin="round" fill="none"><path d="M85 36v27m14-40v30q0 10 10 10m-16-27h18m13 27V24h17c13 0 16 18 2 18h-19m19 0c18 0 16 21-1 21h-18m66-27v27m0-21q-5-7-12-7c-14 0-16 28-1 28q7 0 13-7m12-33v40m12-40v40"></path><circle cx="85" cy="25" r="3" fill="#EEE6FF" stroke="none"></circle></g></g></g>
+<text x="774" y="75" fill="#C8B0E8" font-size="20" font-weight="500" text-anchor="end" letter-spacing="2.8">CITY CUP</text>
+<text x="413" y="188" fill="#C096F4" font-size="33" font-weight="800" text-anchor="middle" letter-spacing="3">90+8′</text>
+<text x="413" y="326" fill="#F6F4F7" font-size="145" font-weight="900" text-anchor="middle" letter-spacing="4">GOAL</text>
+<circle cx="143" cy="411" r="52" fill="#322350" stroke="#8666C6" stroke-width="3"/>
+<text x="143" y="422" fill="#F6F4F7" font-size="31" font-weight="800" text-anchor="middle">NOR</text>
+<text x="230" y="410" fill="#F6F4F7" font-size="44" font-weight="800" text-anchor="start">Adaeze M.</text>
+<text x="230" y="453" fill="#F6F4F7" font-size="44" font-weight="800" text-anchor="start">Chukwudumebi-Okafor</text>
+<text x="230" y="495" fill="#C8B0E8" font-size="25" font-weight="400" text-anchor="start">Northbridge</text>
+<path d="M55 531H770 M55 751H770" fill="none" stroke="#A894BC" stroke-opacity=".33" stroke-width="2"/>
+<text x="413" y="587" fill="#C8B0E8" font-size="22" font-weight="600" text-anchor="middle" letter-spacing="3.5">SCORE AFTER GOAL</text>
+<text x="413" y="704" fill="#F6F4F7" font-size="83" font-weight="800" text-anchor="middle">0–1</text>
+<text x="155" y="688" fill="#F6F4F7" font-size="26" font-weight="700" text-anchor="middle">HARBOUR CITY</text>
+<text x="671" y="688" fill="#F6F4F7" font-size="26" font-weight="700" text-anchor="middle">NORTHBRIDGE</text>
+<text x="55" y="786" fill="#C8B0E8" font-size="20" font-weight="400" text-anchor="start">Sports, for everyone.</text>
+<text x="770" y="786" fill="#C8B0E8" font-size="20" font-weight="600" text-anchor="end">Fictional demo · Not live</text>
+<text x="55" y="813" fill="#C8B0E8" font-size="19" font-weight="400" text-anchor="start">08 Jan 2026 UTC · Source: GitBall fictio…</text>
+</g></svg>

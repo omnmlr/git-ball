@@ -1,11 +1,13 @@
 # Standings and comparison: editorial ledger
 
-These editable concept masters use the GitBall spelling in provisional text. They are not a substitute for the final custom wordmark. The shipped assistant view uses the same restrained composition: monochrome paper, one violet masthead rule, flat rows, right-aligned figures, and visible pagination. No source, tool, privacy, transport, or protocol behavior changes.
+These editable concept masters use the GitBall spelling in provisional text. They are not a substitute for the final custom wordmark. These static assets do not change the shipped assistant view. Apply the same restrained ledger composition to the interactive view separately, after browser validation.
 
 | Composition | Dark | Light |
 |---|---|---|
 | Standings | [SVG](../templates/standings-dark.svg) · [390px preview](../previews/standings-dark.png) | [SVG](../templates/standings-light.svg) · [390px preview](../previews/standings-light.png) |
 | Player comparison | [SVG](../templates/comparison-dark.svg) · [390px preview](../previews/comparison-dark.png) | [SVG](../templates/comparison-light.svg) · [390px preview](../previews/comparison-light.png) |
+
+Long-name exercise: [editable SVG](../templates/comparison-long-name.svg), [320px render](../previews/comparison-long-name-320.png), [390px render](../previews/comparison-long-name-390.png). Two deliberately long fictional names wrap at word boundaries independently, without touching their opposite columns.
 
 ## Reference decisions
 
@@ -21,4 +23,4 @@ Primary critique: [Impeccable](https://impeccable.style/) Operate/Read guidance 
 
 The league template shows a reconstructed top five from [OpenFootball’s archived season](https://github.com/openfootball/football.json/blob/master/2024-25/en.1.json); official adjustments are not implied. The animated/interactive card still discloses its snapshot assumptions and preserves the exact existing plain-text fallback. Comparison names and numbers are explicitly fictional; no real-player or match facts are inferred. Never choose a bar or “winner” solely because it has a larger magnitude if the metric has no preferred direction.
 
-SVGs were rendered rather than mocked as screenshots, and checked at 390px in both themes. They use local font fallback and no external image requests. Review at 320px, keyboard traversal in the interactive card and host-specific layout before treating the interactive view as device-qualified. Replace provisional lettering and transient color values with final shared design tokens when the brand decision is integrated.
+SVGs were rasterized and inspected at 320px and 390px in both themes. The PNG files for the four normal masters are 390px; the two long-name files show both sizes. They use local font fallback and no external image requests. Review at 320px, keyboard traversal in the interactive card and host-specific layout before treating the interactive view as device-qualified. Replace provisional lettering and transient color values with final shared design tokens when the brand decision is integrated.

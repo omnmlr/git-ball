@@ -31,7 +31,11 @@ on 16 August 2024 and make a GitBall score card.” This example requires the
 2024/25 archive configured above. The assistant should use `find_results` to
 check the date and full home/away names, then call `make_result_card` with
 `date`, `home`, and `away`. It cannot select another file, save a file, or send
-the card.
+the card. To use the chosen full-time reference layout, explicitly add
+`style: "reference-dark"`. Omitting style or selecting `legacy` keeps the
+original image. The caption and archive evidence are identical in either style.
+This choice is available over local stdio only; the private HTTP tool contract
+does not change.
 
 Hosts supporting embedded SVG resources can present the shareable image. Other
 clients can use the source-labelled `summary` in the JSON text response, even

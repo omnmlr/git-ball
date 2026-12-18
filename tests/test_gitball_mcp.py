@@ -114,12 +114,66 @@ class TestGitBallMcp(unittest.TestCase):
         self.assertNotIn("structuredContent", legacy)
         self.assertEqual(json.loads(legacy["content"][0]["text"]), data)
 
+    def test_reference_style_changes_only_svg_and_preserves_text(self):
+        args = {"date": "2025-08-16", "home": "Aston Villa", "away": "Newcastle United"}
+        styled = {**args, "style": "reference-dark"}
+        listed, default, explicit, alternate = [x["result"] for x in self.responses(*INIT,
+            rpc(2, "tools/list"), tool(3, "make_result_card", args),
+            tool(4, "make_result_card", {**args, "style": "legacy"}),
+            tool(5, "make_result_card", styled))[1:]]
+        schema = next(item["inputSchema"] for item in listed["tools"] if item["name"] == "make_result_card")
+        self.assertEqual(schema["required"], ["date", "home", "away"])
+        self.assertEqual(schema["properties"]["style"]["enum"], ["legacy", "reference-dark"])
+        self.assertFalse(schema["additionalProperties"])
+        self.assertEqual(default, explicit)
+        self.assertEqual(alternate["structuredContent"], default["structuredContent"])
+        self.assertEqual(alternate["content"][0], default["content"][0])
+        a = alternate["content"][1]["resource"]
+        d = default["content"][1]["resource"]
+        self.assertNotEqual(a["uri"], d["uri"])
+        self.assertEqual(a["mimeType"], "image/svg+xml")
+        root = ElementTree.fromstring(a["text"])
+        self.assertEqual(root.get("viewBox"), "0 0 826 837")
+        self.assertIn("No goals.", a["text"])
+        self.assertNotIn("Palmer", a["text"])
+        self.assertNotIn("gitball.", a["text"])
+        self.assertIn("Fictional demo · Not live", a["text"])
+        legacy_protocol = self.responses(rpc(1, "initialize", {"protocolVersion": "2024-11-05"}), INIT[1],
+                                         tool(2, "make_result_card", styled))[1]["result"]
+        self.assertNotIn("structuredContent", legacy_protocol)
+        self.assertEqual(legacy_protocol["content"], alternate["content"])
+
+    def test_default_transport_does_not_expose_reference_style(self):
+        from datetime import datetime, timezone
+        from gitball_mcp import ProtocolSession, Snapshot
+
+        doc = json.loads((ROOT / "examples/synthetic.json").read_text(encoding="utf-8"))
+        snapshot = Snapshot(doc, "Synthetic example", timezone.utc, timezone.utc,
+                            datetime(2025, 8, 18, tzinfo=timezone.utc), True, None, "Example league")
+        session = ProtocolSession(snapshot)
+        for frame in INIT:
+            session.dispatch(frame)
+        schema = next(item["inputSchema"] for item in
+                      session.dispatch(rpc(2, "tools/list"))["result"]["tools"]
+                      if item["name"] == "make_result_card")
+        self.assertNotIn("style", schema["properties"])
+        args = {"date": "2025-08-16", "home": "Aston Villa", "away": "Newcastle United"}
+        legacy = session.dispatch(tool(3, "make_result_card", args))["result"]
+        self.assertIn('0 0 750 520', legacy["content"][1]["resource"]["text"])
+        attempt = session.dispatch(tool(4, "make_result_card", {**args, "style": "reference-dark"}))["result"]
+        self.assertTrue(attempt["isError"])
+        self.assertEqual([item["type"] for item in attempt["content"]], ["text"])
+
     def test_match_card_rejects_unscored_reversed_absent_replay_day_and_file_arguments(self):
         args = {"date": "2025-08-16", "home": "Aston Villa", "away": "Newcastle United"}
         unsafe = [{**args, "home": "Arsenal", "away": "Everton"},
                   {**args, "home": args["away"], "away": args["home"]},
                   {**args, "date": "2025-08-15"},
                   {**args, "date": "2025-08-18"},
+                  {**args, "style": "editorial-dark"},
+                  {**args, "style": ["reference-dark"]},
+                  {**args, "style": None},
+                  {**args, "style": "reference-dark", "output": "/not-an-accepted-file-argument.svg"},
                   {**args, "data": "/not-an-accepted-file-argument.json"}]
         failures = self.responses(*INIT, *(tool(idx, "make_result_card", item)
                                           for idx, item in enumerate(unsafe, start=2)))

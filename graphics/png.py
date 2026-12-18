@@ -35,7 +35,7 @@ def _inkscape(executable):
     return command
 
 
-def _read_png(path, width, source_height):
+def _read_png(path, width, source_height, source_width=W):
     if not path.is_file() or path.is_symlink():
         raise RasterizerError("Inkscape did not produce a regular PNG file.")
     with path.open("rb") as stream:
@@ -46,7 +46,7 @@ def _read_png(path, width, source_height):
         raise RasterizerError("Inkscape produced an invalid or oversized PNG.")
     image_width, image_height = struct.unpack(">II", data[16:24])
     # Rasterizer versions may round the fixed page height up or down by a pixel.
-    if image_width != width or image_height < 1 or abs(image_height - source_height * width / W) > 1:
+    if image_width != width or image_height < 1 or abs(image_height - source_height * width / source_width) > 1:
         raise RasterizerError("PNG dimensions do not match the requested card.")
     return data
 
@@ -56,6 +56,11 @@ def render_png(document, *, width=750, executable=None):
     width = integer(width, MAX_WIDTH, MIN_WIDTH)
     svg = render_card(document)
     height = int(ET.fromstring(svg).attrib["height"])
+    return _rasterize(svg, width=width, source_width=W, source_height=height, executable=executable)
+
+
+def _rasterize(svg, *, width, source_width, source_height, executable=None):
+    """Rasterize SVG already produced or validated by a local GitBall caller."""
     command = _inkscape(executable)
     try:
         with tempfile.TemporaryDirectory(prefix="gitball-card-") as tmp:
@@ -72,7 +77,7 @@ def render_png(document, *, width=750, executable=None):
                 stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
                 timeout=TIMEOUT_SECONDS, check=True,
             )
-            return _read_png(destination, width, height)
+            return _read_png(destination, width, source_height, source_width)
     except subprocess.TimeoutExpired as exc:
         raise RasterizerError("PNG export timed out; use SVG or retry locally.") from exc
     except (subprocess.SubprocessError, OSError) as exc:

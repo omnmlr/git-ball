@@ -64,10 +64,20 @@ def _svg(case, svg, text):
     _require(title.text, (case.title_contains,), case.role)
     _require(desc.text, case.required, case.role)
     _require(text, case.required, case.role)
-    visible = " ".join("".join(e.itertext()) for e in root.findall(".//s:text", NS))
+    text_nodes = root.findall(".//s:text", NS)
+    visible_labels = ["".join(e.itertext()).strip() for e in text_nodes]
+    visible = " ".join(visible_labels)
     _require(visible, case.pixels_text, case.role)
-    if case.role == "goal" and re.search(r"\d[′']", visible):
-        raise ValueError("goal: an unknown minute was inferred.")
+    if case.role == "full_time":
+        for slot, expected_score in (("home-score", "2"), ("away-score", "1")):
+            matches = [value for node, value in zip(text_nodes, visible_labels) if node.get("id") == slot]
+            if matches != [expected_score]:
+                raise ValueError(f"full_time: expected visible {slot}={expected_score}.")
+    if case.role == "goal":
+        if "1–0" not in visible_labels:
+            raise ValueError("goal: the expected visible score is missing.")
+        if re.search(r"\d[′']", visible):
+            raise ValueError("goal: an unknown minute was inferred.")
     if case.role == "lineup" and (any(c.get("r") in {"34", "97"} for c in root.findall(".//s:circle", NS))
                                   or "Formation schematic" in visible):
         raise ValueError("lineup: an unverified formation was drawn.")
@@ -106,7 +116,7 @@ def check(raster, rollup):
         cases = [
             Case("full_time", "synthetic", (*result, "--style", "reference-dark"),
                  (*result, "--format", "text"), SHAPES, "Full time: Northbridge FC 2–1 Harbour City",
-                 (SOURCE, "Not live"), ("2", "1", "Scorers not available")),
+                 (SOURCE, "Not live"), ("Scorers not available",)),
             Case("goal", "synthetic", ("graphics.editorial_goal", str(goal), "--style", "reference"),
                  ("graphics.editorial_goal", str(goal), "--format", "text"), SHAPES, "Northbridge FC",
                  (SOURCE, "Scorer unavailable", "Not live", "1–0"), ("GOAL", "Scorer unavailable")),

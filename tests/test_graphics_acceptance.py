@@ -33,3 +33,18 @@ class RelayGraphicsAcceptanceTest(TestCase):
         self.assertEqual(result.returncode, 2)
         self.assertEqual(result.stdout, "")
         self.assertIn("comparison:", result.stderr)
+
+    def test_full_time_score_must_be_in_the_visible_score_slots(self):
+        from graphics.acceptance import Case, _svg
+
+        case = Case("full_time", "synthetic", (), (), (826, 837), "Full time", ("Not live",), ())
+        # Date, accessible title, and a different text element contain both digits.
+        # None of them can stand in for the visible score labels.
+        svg = ('<svg xmlns="http://www.w3.org/2000/svg" width="826" height="837" '
+               'viewBox="0 0 826 837" role="img" aria-labelledby="title desc">'
+               '<title id="title">Full time 2–1</title><desc id="desc">Not live</desc>'
+               '<text>2025-05-21</text><text id="other">2–1</text>'
+               '<text id="home-score">7</text><text id="away-score">1</text></svg>')
+        with self.assertRaisesRegex(ValueError, "expected visible home-score=2"):
+            _svg(case, svg, "Not live")
+        _svg(case, svg.replace('home-score">7', 'home-score">2'), "Not live")

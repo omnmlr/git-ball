@@ -61,7 +61,7 @@ class StandingsCardTest(TestCase):
         data.append({"date": "2025-05-24", "team1": name, "team2": "C", "score": {"ft": [4, 0]}})
         svg = self.run_card(data)
         self.assertEqual(svg.returncode, 2)
-        self.assertIn("--format text", svg.stderr)
+        self.assertIn("--format text for the full labels in this top-five table.", svg.stderr)
         safe = self.run_card(data, "--format", "text")
         self.assertEqual(safe.returncode, 0, safe.stderr)
         self.assertIn(name, safe.stdout)

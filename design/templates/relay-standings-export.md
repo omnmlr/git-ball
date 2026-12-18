@@ -13,7 +13,7 @@ python3 -m graphics.standings_card --data ~/archives/en.1.json \
 ```
 
 Add `--theme light` for paper violet or `--format text` to use the same
-full names, source and context without an image. The title, source and clubs
+top-five rows, with full names, source and context, without an image. The title, source and clubs
 wrap to two lines where space allows; a label that does not fit fails the
 visual export with a prompt for text, instead of silently shortening the
 label or leaking uncited numbers. The optional text shows the full authored

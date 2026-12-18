@@ -47,10 +47,10 @@ def _wrap(value, size, width):
         else:
             current = trial
         if _units(current) * size > width:
-            raise ValueError("A label exceeds the artwork limits. Use --format text for the full table.")
+            raise ValueError("A label exceeds the artwork limits. Use --format text for the full labels in this top-five table.")
     out.append(current)
     if len(out) > 2:
-        raise ValueError("A label exceeds the artwork limits. Use --format text for the full table.")
+        raise ValueError("A label exceeds the artwork limits. Use --format text for the full labels in this top-five table.")
     return out
 
 

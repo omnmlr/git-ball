@@ -84,8 +84,33 @@ def stage(root, work):
     event["addressed"] = False
     require(not run("gitball_gateway.py", "--config", config.name, stdin=json.dumps(event)),
             "Staged gateway replied to an unaddressed group.")
+    synthetic_dm = {
+        "platform": "whatsapp", "scope": "direct", "addressed": True,
+        "actor_id": "wa:100000000000@s.whatsapp.net",
+        "conversation_id": "wa:100000000000@s.whatsapp.net",
+    }
+
+    def dm(text):
+        return run("gitball_gateway.py", "--config", config.name,
+                   stdin=json.dumps({**synthetic_dm, "text": text}))
+
+    for command in ("/favorites", "/myfixtures"):
+        require("Private favorites are not enabled" in dm(command),
+                "Private favorites must stay off in the staged default config.")
+    require("No verified viewing link" in dm("/watch 42 NG"),
+            "Unconfigured viewing must not invent a link.")
+    require("subscription pilot is not configured" in dm("/follows"),
+            "Unconfigured match following must stay off.")
+    local_config = json.loads(config.read_text(encoding="utf-8"))
+    # Exercise the already-packaged alerts module with a disposable, empty
+    # outbox. No real account, configured provider, lookup or dispatch.
+    local_config["alerts_db"] = "synthetic-alerts.sqlite3"
+    config.write_text(json.dumps(local_config), encoding="utf-8")
+    require("no followed matches in the local pilot" in dm("/follows"),
+            "Empty staged outbox did not return an empty follow list.")
     return {
-        "passed": ["default snapshot fixture", "addressed snapshot table", "group silence"],
+        "passed": ["default snapshot fixture", "addressed snapshot table", "group silence",
+                   "private favorites off", "unconfigured viewing", "empty local follow list"],
         "copied_files": len(files),
         "not_verified": ["Docker build or base image", "container user or isolation",
                          "network or delivery", "deployment"],

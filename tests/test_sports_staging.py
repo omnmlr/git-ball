@@ -25,10 +25,16 @@ class SportsStagingTest(unittest.TestCase):
         result = self.run_gate()
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertEqual(json.loads(result.stdout)["passed"],
-                         ["default snapshot fixture", "addressed snapshot table", "group silence"])
+                         ["default snapshot fixture", "addressed snapshot table", "group silence",
+                          "private favorites off", "unconfigured viewing", "empty local follow list"])
         self.assertIn("Docker build or base image", json.loads(result.stdout)["not_verified"])
 
     def test_missing_only_in_copy_is_detected_despite_full_checkout_pythonpath(self):
+        for module in ("football_analytics.py", "gitball_preferences.py"):
+            with self.subTest(module=module):
+                self.check_missing_module(module)
+
+    def check_missing_module(self, module):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
             (root / "deploy").mkdir()
@@ -37,7 +43,7 @@ class SportsStagingTest(unittest.TestCase):
             shutil.copytree(ROOT / "examples", root / "examples")
             shutil.copyfile(ROOT / SCRIPT, root / SCRIPT)
             recipe = (ROOT / "deploy/Dockerfile.sports").read_text()
-            (root / "deploy/Dockerfile.sports").write_text(recipe.replace("football_analytics.py ", ""))
+            (root / "deploy/Dockerfile.sports").write_text(recipe.replace(module + " ", ""))
             result = self.run_gate(root)
             self.assertEqual(result.returncode, 2)
             self.assertFalse(result.stdout)

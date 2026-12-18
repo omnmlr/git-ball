@@ -19,8 +19,10 @@ python3 deploy/stage-sports.py
 
 The check recreates the sports image's Python COPY list and two required
 example files in a disposable directory, then invokes the default sports
-command and an addressed gateway snapshot table. An unaddressed group must
-remain quiet. This catches a missing copied module even if the full-checkout
+command and an addressed gateway snapshot table. It also checks that an
+unaddressed group stays quiet, private favorites stay off by default,
+unconfigured viewing returns no links and a disposable empty outbox reports
+no follows. This catches a missing copied module even if the full-checkout
 rehearsal passes. Do not use it to run an untrusted checkout.
 
 No Docker daemon, image pull, secrets, network service, account, or live

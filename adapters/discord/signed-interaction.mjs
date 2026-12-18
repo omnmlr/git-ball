@@ -72,7 +72,7 @@ export function createSignedInteractionHandler({
   }
   const key = createPublicKey({key: Buffer.concat([ED25519_SPKI, Buffer.from(publicKeyHex, 'hex')]),
     type: 'spki', format: 'der'});
-  return ({rawBody, timestamp, signature}) => {
+  return ({rawBody, timestamp, signature}, signal) => {
     const now = clock();
     if (!Buffer.isBuffer(rawBody) || !rawBody.length) return reply(400, {error: 'Missing raw body.'});
     if (rawBody.length > MAX_BODY) return reply(413, {error: 'Interaction too large.'});
@@ -112,11 +112,13 @@ export function createSignedInteractionHandler({
       member: {user: {id: event.member.user.id}}, data: {type: 1, name: 'gitball',
         options: [{type: 3, name: 'ask', value: choice[0].value}]},
     };
-    let content;
-    try { content = answer(selected); }
-    catch { return reply(200, privateReply('GitBall could not check that right now.')); }
-    if (typeof content !== 'string' || !content.trim() || content.length > 1900)
-      return reply(200, privateReply('GitBall could not check that right now.'));
-    return reply(200, privateReply(content));
+    const finish = content => reply(200, privateReply(
+      typeof content === 'string' && content.trim() && content.length <= 1900
+        ? content : 'GitBall could not check that right now.'));
+    try {
+      const content = answer(selected, signal);
+      return content?.then instanceof Function
+        ? Promise.resolve(content).then(finish, () => finish(undefined)) : finish(content);
+    } catch { return finish(undefined); }
   };
 }

@@ -64,3 +64,37 @@ deployment threshold. The archive is a later snapshot, not proof of exactly
 what was published on each prediction date. Use unseen competitions and
 point-in-time archive vintages before qualifying a consumer forecast. This is
 research only; no forecast is surfaced to a bot or production user.
+
+
+## Frozen draw recalibration sensitivity
+
+Run `python3 analytics/draw_calibration.py` after the same checksum-verified
+archive preparation. The earlier reliability report suggested understated draw
+probabilities. This exploratory follow-up asks whether **one fixed draw
+log-odds offset** transfers over time. It does not tune a new match model.
+
+After the existing 2022/23 warm-up, use only the 380 pre-update Poisson
+forecasts and results from 2023/24 to fit an intercept to the binary
+draw-versus-decisive log likelihood. Multiply draw odds by the resulting
+**1.00976**, preserving the home/away probability ratio conditional on no draw.
+Freeze it for both subsequent seasons (760 matches). The underlying team model
+continues its existing prequential updates, never using same-day results;
+only the recalibration intercept is frozen. The fit uses neither later test
+outcomes nor any earlier warm-up outcomes directly.
+
+| Test period | Draws observed | Original mean draw | Adjusted mean draw | Original log loss | Adjusted log loss |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| 2024/25 | 24.47% | 21.02% | 21.18% | 1.00273 | 1.00240 |
+| 2025/26 | 27.37% | 22.46% | 22.63% | 1.02917 | 1.02870 |
+| Pooled | 25.92% | 21.74% | 21.90% | 1.01595 | 1.01555 |
+
+Pooled Brier changed from 0.60908 to 0.60885; lower is better. Binary draw
+log loss improved by the same amount as multiclass log loss by construction:
+the conditional home/away split is unchanged. The gain is descriptively tiny
+and leaves a pooled draw gap of about four percentage points. This does **not**
+qualify a production correction. The earlier analysis already inspected the
+same seasons, so this chronological separation is not a pristine confirmatory
+holdout. It is a one-league, later archival snapshot without point-in-time
+publication timestamps. A separate, previously unseen league/season and frozen
+preanalysis plan would be needed to test generalization. No forecasts are
+exposed in the bot.

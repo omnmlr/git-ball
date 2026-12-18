@@ -9,7 +9,7 @@ import xml.etree.ElementTree as ET
 from graphics.design_preview import validate_master
 
 ROOT = Path(__file__).resolve().parents[1]
-DEMO = ROOT / "graphics" / "samples"
+DEMO = ROOT / "design" / "fixtures"
 SVG = "{http://www.w3.org/2000/svg}"
 
 

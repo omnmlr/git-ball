@@ -85,3 +85,24 @@ class NextFixtureUncertaintyTest(unittest.TestCase):
         self.assertIn("2026-12-18 · Chelsea FC vs Everton FC (time unknown; source date)", western)
         self.assertIn("2026-12-20 03:00 WAT", western)
         self.assertIn("First known kickoff", western)
+
+    def test_fixture_status_distinguishes_elapsed_and_future_kickoffs(self):
+        rows = [
+            match("2026-12-19", "Everton FC", at="08:59"),
+            match("2026-12-19", "Arsenal FC", at="09:00"),
+            match("2026-12-19", "Leeds United FC", at="09:01"),
+            match("2026-12-19", "Tottenham FC", at="08:00", score=[2, 1]),
+            match("2026-12-18", "Liverpool FC", at="20:00"),
+        ]
+        query = "Who dey play today?"
+        result = self.ask(query, rows)
+        self.assertIn("09:59 WAT · Chelsea FC vs Everton FC (kickoff passed; result unconfirmed)", result)
+        self.assertIn("10:00 WAT · Chelsea FC vs Arsenal FC (kickoff passed; result unconfirmed)", result)
+        self.assertIn("10:01 WAT · Chelsea FC vs Leeds United FC (scheduled snapshot)", result)
+        self.assertIn("Chelsea FC 2–1 Tottenham FC (FT)", result)
+        self.assertIn("Source: Synthetic dates (snapshot, not live).", result)
+        self.assertEqual(self.ask(query, rows, addressed=False), "")
+        yesterday = self.ask("Show fixtures yesterday", rows)
+        self.assertIn("Liverpool FC (kickoff passed; result unconfirmed)", yesterday)
+        self.event.update(scope="direct", conversation_id="fixture-dm", actor_id="fixture-dm")
+        self.assertIn("Everton FC (kickoff passed; result unconfirmed)", self.ask(query, rows, addressed=False))

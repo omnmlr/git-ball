@@ -21,7 +21,8 @@ p{margin:4px 0;color:var(--quiet)}
 #status{font-size:.8rem;margin:12px 0 4px}
 ol{padding:0;margin:0;list-style:none;max-height:440px;overflow:auto;overscroll-behavior:contain;scrollbar-gutter:stable}
 li{display:grid;grid-template-columns:minmax(0,1fr) minmax(48px,auto) minmax(0,1fr);gap:4px 8px;align-items:center;border-bottom:1px solid var(--line);padding:10px 1px;min-width:0}
-.standing{grid-template-columns:2.05em minmax(0,1fr) 2.45em minmax(2.6em,auto) 3em;gap:4px 5px;font-variant-numeric:tabular-nums}
+.standing{grid-template-columns:1.85rem minmax(0,1fr) 2.3rem 3.15rem 2.8rem;gap:4px 5px;font-variant-numeric:tabular-nums}
+#table-labels{overflow-y:auto;scrollbar-gutter:stable;padding-inline:1px}
 .standing>span:first-child{color:var(--quiet);font-size:.78rem}
 .labels{color:var(--quiet);font-weight:650;font-size:.76rem;border-block:1px solid var(--rule);padding-block:6px}
 .labels>span:first-child{font-size:inherit}
@@ -48,7 +49,7 @@ footer p:not(:empty){margin-top:12px;color:var(--quiet)}
   <p id="facts"></p>
   <p id="status" role="status" aria-live="polite">Waiting for the match results.</p>
   <div id="table-labels" class="standing labels" style="display:grid" aria-hidden="true" hidden>
-    <span>Rank</span><span>Club</span><span class="stat">P</span><span class="stat">GD</span><span class="stat">Pts</span>
+    <span>#</span><span>Club</span><span class="stat">P</span><span class="stat">GD</span><span class="stat">Pts</span>
   </div>
   <ol id="matches" tabindex="0" aria-label="Recorded matches" hidden></ol>
   <div id="controls" class="controls" hidden>
